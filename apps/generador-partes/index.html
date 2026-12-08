@@ -46,7 +46,7 @@
         </div>
 
         <div class="form-block">
-          <div class="grid four compact-fields">
+          <div class="grid three compact-fields">
             <fieldset class="inline-fieldset">
               <legend>Parte de servicio</legend>
               <div class="service-number">
@@ -71,44 +71,36 @@
         </div>
 
         <div class="form-block">
-          <h3>Fecha y hora de llamada</h3>
-          <div class="grid two compact-fields">
-            <label>Fecha llamada<input name="fechaLlamada" type="date"></label>
-            <label>Hora llamada<input name="horaLlamada" type="time"></label>
-          </div>
-        </div>
-
-        <div class="form-block">
-          <h3>Salida y regreso</h3>
-          <div class="grid four">
-            <label>Fecha salida<input name="fechaSalida" type="date" required></label>
-            <label>Hora salida<input name="horaSalida" type="time" required></label>
-            <label>Fecha regreso<input name="fechaRegreso" type="date"></label>
-            <label>Hora regreso<input name="horaRegreso" type="time"></label>
-          </div>
-        </div>
-
-        <div class="form-block">
-          <h3>Responsables</h3>
-          <div class="grid two compact-fields">
-            <label>Persona a cargo<select name="aCargo"></select></label>
-            <label>Operador/a<select name="operador"></select></label>
+          <h3>Horarios del servicio</h3>
+          <div class="service-times">
+            <div class="time-pair">
+              <label>Fecha de llamada<input name="fechaLlamada" type="date"></label>
+              <label>Hora de llamada<input name="horaLlamada" type="time"></label>
+            </div>
+            <div class="time-pair">
+              <label>Fecha de salida<input name="fechaSalida" type="date" required></label>
+              <label>Hora de salida<input name="horaSalida" type="time" required></label>
+            </div>
+            <div class="time-pair">
+              <label>Fecha de regreso<input name="fechaRegreso" type="date"></label>
+              <label>Hora de regreso<input name="horaRegreso" type="time"></label>
+            </div>
           </div>
         </div>
 
         <div class="form-block">
           <div class="section-head">
-            <h3>Moviles</h3>
-            <button type="button" id="addMobile" class="ghost">Agregar movil</button>
+            <h3>Móviles y responsables</h3>
+            <button type="button" id="addMobile" class="ghost">Agregar móvil</button>
           </div>
-          <div class="mobile-header">
-            <span>Movil</span>
-            <span>Chofer</span>
+          <div class="service-assignment">
+            <div id="mobileRows"></div>
+            <label>Operador/a<select name="operador"></select></label>
+            <label>Persona a cargo<select name="aCargo"></select></label>
           </div>
-          <div id="mobileRows" class="stack mobile-stack"></div>
         </div>
 
-        <div class="form-block dotacion-block">
+        <div class="form-block">
           <div class="section-head">
             <h3>Dotacion</h3>
             <button type="button" id="clearCrew" class="ghost">Limpiar dotacion</button>
@@ -246,10 +238,10 @@
   </main>
 
   <template id="mobileTemplate">
-    <div class="row-card mobile-row">
-      <select class="mobile-name"></select>
-      <select class="mobile-driver"></select>
-      <button type="button" class="icon remove" title="Quitar">x</button>
+    <div class="mobile-row">
+      <label>Móvil<select class="mobile-name"></select></label>
+      <label>Chofer<select class="mobile-driver"></select></label>
+      <button type="button" class="icon remove" aria-label="Quitar móvil" title="Quitar móvil">×</button>
     </div>
   </template>
 
