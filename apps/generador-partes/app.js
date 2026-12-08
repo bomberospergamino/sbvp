@@ -106,7 +106,7 @@ let pendingSearch = "";
 let printSearch = "";
 let metricBoundsReady = false;
 const typeColors = {};
-const defaultTypeColors = ["#123f73", "#1f7a4f", "#c9972d", "#8f1d1d", "#5d5fef", "#167f92", "#9b5d16", "#4c6f2b", "#6a3d9a", "#444"];
+const defaultTypeColors = ["#123f73", "#1f7a4f", "#c9972d", "#8f1d1d", "#5d5fef", "#167f92", "#9b5d16", "#4c6f2b", "#6a3d9a", "#444", "#a64078"];
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -141,6 +141,7 @@ function nowTime() {
 }
 
 function durationHours(service) {
+  if (service.loggedHours != null) return service.loggedHours;
   if (!service.fechaSalida || !service.horaSalida || !service.fechaRegreso || !service.horaRegreso) return 0;
   const start = new Date(`${service.fechaSalida}T${service.horaSalida}`);
   const end = new Date(`${service.fechaRegreso}T${service.horaRegreso}`);
@@ -151,12 +152,18 @@ function durationHours(service) {
 function uniqueMobiles(service) {
   const byName = new Map();
   (service.mobiles || []).forEach(item => {
-    const name = (item.name || "").trim();
+    const name = normalizeMobileName(item.name);
     if (!name) return;
-    if (!byName.has(name)) byName.set(name, { name, driver: item.driver || "" });
+    if (!byName.has(name)) byName.set(name, { ...item, name, driver: item.driver || "" });
     else if (!byName.get(name).driver && item.driver) byName.get(name).driver = item.driver;
   });
   return [...byName.values()];
+}
+
+function normalizeMobileName(value) {
+  const name = (value || "").trim();
+  const number = name.match(/^(?:m[oó]vil\s*)?(?:n(?:ro\.?|[.°º]+|úm\.?|úmero)?\s*)?0*(\d+)$/i)?.[1];
+  return seed.mobiles.find(mobile => mobile.endsWith(` ${number}`)) || name;
 }
 
 function activeCrew(service) {
@@ -237,7 +244,7 @@ function roleClass(role) {
 
 function addMobileRow(data = {}) {
   const node = $("#mobileTemplate").content.firstElementChild.cloneNode(true);
-  $(".mobile-name", node).innerHTML = `<option value="">Movil</option>${optionList(seed.mobiles, data.name)}`;
+  $(".mobile-name", node).innerHTML = `<option value="">Movil</option>${optionList(seed.mobiles, normalizeMobileName(data.name))}`;
   $(".mobile-driver", node).innerHTML = personOptions(data.driver);
   $(".remove", node).addEventListener("click", () => node.remove());
   $("#mobileRows").append(node);
@@ -468,6 +475,7 @@ function normalizeRemoteData(data) {
       telefono: textValue(row.telefono),
       ubicacion: textValue(row.ubicacion),
       distancia: numberValue(row.distancia_km),
+      loggedHours: optionalMetricNumber(row.duracion_horas),
       fechaLlamada: dateValue(row.fecha_llamada),
       horaLlamada: timeValue(row.hora_llamada),
       fechaSalida: dateValue(row.fecha_salida),
@@ -494,7 +502,12 @@ function normalizeRemoteData(data) {
       printedCrewAt: isoDateTime(row.dotacion_impresa_en),
       updatedAt: isoDateTime(row.actualizado_en),
       crew: (crewById[id] || []).map(item => ({ person: textValue(item.persona), role: textValue(item.rol) })).filter(item => item.person),
-      mobiles: (mobileById[id] || []).map(item => ({ name: textValue(item.movil), driver: textValue(item.chofer) })).filter(item => item.name || item.driver)
+      mobiles: (mobileById[id] || []).map(item => ({
+        name: textValue(item.movil),
+        driver: textValue(item.chofer),
+        hours: optionalMetricNumber(item.duracion_horas),
+        km: optionalMetricNumber(item.distancia_km)
+      })).filter(item => item.name || item.driver)
     };
   });
   return latestByParte(services);
@@ -533,6 +546,12 @@ function textValue(value) {
 function numberValue(value) {
   const number = Number(String(value ?? "").replace(",", "."));
   return Number.isFinite(number) ? number : 0;
+}
+
+function optionalMetricNumber(value) {
+  if (!String(value ?? "").trim()) return null;
+  const number = Number(String(value).replace(",", "."));
+  return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
 function dateValue(value) {
@@ -708,17 +727,24 @@ function renderMetrics(services) {
   const filtered = filterServicesByPeriod(services);
   renderPeriodText();
   const total = filtered.length;
-  const hours = filtered.reduce((sum, service) => sum + durationHours(service), 0);
-  const crewTotal = filtered.reduce((sum, service) => sum + activeCrew(service).length, 0);
+  const withCrew = filtered.filter(service => service.crew?.length);
+  let hours = 0;
+  let crewTotal = 0;
+  withCrew.forEach(service => {
+    const count = [...rosterRoleMap(service).values()].filter(role => isWorkingRole(role)).length;
+    hours += count * durationHours(service);
+    crewTotal += count;
+  });
   const mobileNames = new Set(filtered.flatMap(service => uniqueMobiles(service).map(m => m.name)));
   $("#mTotal").textContent = total;
   $("#mHours").textContent = hours.toFixed(1);
-  $("#mCrew").textContent = total ? (crewTotal / total).toFixed(1) : "0";
+  $("#mCrew").textContent = withCrew.length ? (crewTotal / withCrew.length).toFixed(1) : "—";
   $("#mMobiles").textContent = mobileNames.size;
   renderCurve(filtered);
   renderBars("#typeMetrics", countBy(filtered, s => s.codigo || "Sin codigo"));
   renderPie("#typePie", countBy(filtered, s => s.codigo || "Sin codigo"));
-  renderBars("#kmByMobile", mobileKm(filtered), " km");
+  renderBars("#kmByMobile", fleetTotals(mobileKm(filtered)), " km");
+  renderBars("#hoursByMobile", fleetTotals(mobileHours(filtered)), " hs");
   renderMobileCards(filtered);
   renderPeopleCards(filtered);
 }
@@ -759,9 +785,9 @@ function countBy(items, getter) {
 function mobileHours(services) {
   const totals = {};
   services.forEach(service => {
-    const hours = durationHours(service);
     uniqueMobiles(service).forEach(mobile => {
       if (!mobile.name) return;
+      const hours = mobile.hours ?? durationHours(service);
       totals[mobile.name] = (totals[mobile.name] || 0) + hours;
     });
   });
@@ -773,14 +799,19 @@ function mobileKm(services) {
   services.forEach(service => {
     uniqueMobiles(service).forEach(mobile => {
       if (!mobile.name) return;
-      totals[mobile.name] = (totals[mobile.name] || 0) + Number(service.distancia || 0);
+      totals[mobile.name] = (totals[mobile.name] || 0) + (mobile.km ?? Number(service.distancia || 0));
     });
   });
   return totals;
 }
 
+function fleetTotals(totals) {
+  return { ...Object.fromEntries(seed.mobiles.map(name => [name, 0])), ...totals };
+}
+
 function renderBars(selector, data, suffix = "") {
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const entries = Object.entries(data);
+  if (!suffix) entries.sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map(([, value]) => value));
   $(selector).innerHTML = entries.length ? entries.map(([label, value]) => `
     <div class="bar">
@@ -811,7 +842,6 @@ function renderCurve(services) {
     });
   });
   types.forEach((type, index) => typeColors[type] ||= defaultTypeColors[index % defaultTypeColors.length]);
-  renderTypeColorControls(types);
   const yStep = Math.max(1, Math.ceil(max / 6));
   const yTicks = [];
   for (let value = 0; value <= max; value += yStep) yTicks.push(value);
@@ -834,12 +864,19 @@ function renderCurve(services) {
       </g>
     `;
   }).join("");
-  const paths = types.map((type, typeIndex) => {
+  const paths = types.map(type => {
     const points = byTypeDate[type].map((value, index) => `${x(index)},${y(value)}`).join(" ");
     const dots = byTypeDate[type].map((value, index) => `<circle cx="${x(index)}" cy="${y(value)}" r="4" fill="${typeColors[type]}"></circle>`).join("");
     return `<g><polyline points="${points}" fill="none" stroke="${typeColors[type]}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><title>${escapeHtml(type)}</title></polyline>${dots}</g>`;
   }).join("");
-  const legend = types.map(type => `<span><i style="background:${typeColors[type]}"></i>${escapeHtml(type)}</span>`).join("");
+  const legend = types.map(type => `
+    <label class="curve-key">
+      <span class="curve-swatch" style="background:${typeColors[type]}">
+        <input type="color" data-type-color="${escapeHtml(type)}" value="${typeColors[type]}" aria-label="Color de ${escapeHtml(type)}">
+      </span>
+      ${escapeHtml(type)}
+    </label>
+  `).join("");
   $("#serviceCurve").innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Curva de servicios por fecha y tipo">
       ${yAxisLabels}
@@ -848,7 +885,7 @@ function renderCurve(services) {
       ${xAxisLabels}
       ${paths}
     </svg>
-    <div class="chart-legend">${legend}</div>
+    <div class="chart-legend curve-legend">${legend}</div>
   `;
 }
 
@@ -862,17 +899,6 @@ function formatChartPeriod(period) {
   return month && year ? `${month}/${year.slice(-2)}` : period;
 }
 
-function renderTypeColorControls(types) {
-  const target = $("#typeColorControls");
-  if (!target) return;
-  target.innerHTML = types.map(type => `
-    <label class="color-chip">
-      <input type="color" data-type-color="${escapeHtml(type)}" value="${typeColors[type]}">
-      <span>${escapeHtml(type)}</span>
-    </label>
-  `).join("");
-}
-
 function renderPie(selector, data) {
   const entries = Object.entries(data).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((sum, [, value]) => sum + value, 0);
@@ -880,25 +906,27 @@ function renderPie(selector, data) {
     $(selector).innerHTML = `<p class="muted">Sin datos para el periodo.</p>`;
     return;
   }
-  let angle = 0;
-  const stops = entries.map(([label, value], index) => {
-    const start = angle;
-    angle += (value / total) * 100;
+  let offset = 0;
+  const circumference = 2 * Math.PI * 25;
+  const segments = entries.map(([label, value], index) => {
+    const length = value / total * circumference;
     const color = typeColors[label] || defaultTypeColors[index % defaultTypeColors.length];
-    return `${color} ${start}% ${angle}%`;
-  }).join(", ");
+    const segment = `<circle cx="50" cy="50" r="25" fill="none" stroke="${color}" stroke-width="50" stroke-dasharray="${length} ${circumference}" stroke-dashoffset="${-offset}"/>`;
+    offset += length;
+    return segment;
+  }).join("");
   const legend = entries.map(([label, value], index) => {
     const color = typeColors[label] || defaultTypeColors[index % defaultTypeColors.length];
     const percent = ((value / total) * 100).toFixed(1);
     return `<span><i style="background:${color}"></i>${escapeHtml(label)} ${percent}%</span>`;
   }).join("");
-  $(selector).innerHTML = `<div class="pie" style="background: conic-gradient(${stops})"></div><div class="chart-legend">${legend}</div>`;
+  $(selector).innerHTML = `<svg class="pie" viewBox="0 0 100 100" role="img" aria-label="Distribución por tipo de servicio"><g transform="rotate(-90 50 50)">${segments}</g></svg><div class="chart-legend">${legend}</div>`;
 }
 
 function renderMobileCards(services) {
   const hours = mobileHours(services);
   const kms = mobileKm(services);
-  const mobiles = Object.keys({ ...hours, ...kms }).sort((a, b) => a.localeCompare(b));
+  const mobiles = Object.keys(fleetTotals({ ...hours, ...kms }));
   if (!selectedMobile && mobiles.length) selectedMobile = mobiles[0];
   $("#mobileCards").innerHTML = mobiles.length ? mobiles.map(mobile => {
     const active = mobile === selectedMobile ? " active" : "";
@@ -914,10 +942,10 @@ function renderMobileProfile(services) {
     return;
   }
   const mobileServices = services
-    .filter(service => service.mobiles.some(item => item.name === selectedMobile))
+    .filter(service => uniqueMobiles(service).some(item => item.name === selectedMobile))
     .sort((a, b) => (b.fechaSalida || "").localeCompare(a.fechaSalida || ""));
-  const hours = mobileServices.reduce((sum, service) => sum + durationHours(service), 0);
-  const km = mobileServices.reduce((sum, service) => sum + Number(service.distancia || 0), 0);
+  const hours = mobileHours(mobileServices)[selectedMobile] || 0;
+  const km = mobileKm(mobileServices)[selectedMobile] || 0;
   target.innerHTML = `
     <div class="profile-head">
       <h3>${escapeHtml(selectedMobile)}</h3>
@@ -926,22 +954,32 @@ function renderMobileProfile(services) {
       <span>${km.toFixed(1)} km</span>
     </div>
     <div class="table-list compact">
-      ${mobileServices.length ? mobileServices.map(service => `<article class="service-item"><strong>Parte ${escapeHtml(service.acta || "S/N")}</strong><span>${escapeHtml(service.fechaSalida || "")}</span><span>${escapeHtml(service.codigo || "")}</span><span>A cargo: ${escapeHtml(service.aCargo || "")}</span><span>${Number(service.distancia || 0).toFixed(1)} km</span></article>`).join("") : `<p class="muted">Sin servicios en este periodo.</p>`}
+      ${mobileServices.length ? mobileServices.map(service => `<article class="service-item"><strong>Parte ${escapeHtml(service.acta || "S/N")}</strong><span>${escapeHtml(service.fechaSalida || "")}</span><span>${escapeHtml(service.codigo || "")}</span><span>A cargo: ${escapeHtml(service.aCargo || "")}</span><span>${(mobileKm([service])[selectedMobile] || 0).toFixed(1)} km</span></article>`).join("") : `<p class="muted">Sin servicios en este periodo.</p>`}
     </div>
   `;
 }
 
 function renderPeopleCards(services) {
   const totals = personTotals(services);
-  const rows = Object.entries(totals)
-    .filter(([name]) => !personSearch || name.toLowerCase().includes(personSearch))
-    .sort((a, b) => a[0].localeCompare(b[0]));
-  if (!selectedPerson && rows.length) selectedPerson = rows[0][0];
-  $("#personCards").innerHTML = rows.length ? rows.map(([name, data]) => {
-    const active = name === selectedPerson ? " active" : "";
-    return `<button class="profile-card${active}" data-person-profile="${escapeHtml(name)}"><strong>${escapeHtml(name)}</strong><span>D/CH: ${data.d + data.ch}</span><span>R: ${data.r}</span><span>${data.hours.toFixed(1)} hs</span></button>`;
-  }).join("") : `<p class="muted">Sin bomberos para esa busqueda.</p>`;
-  renderPersonProfile(services);
+  const names = new Set([...people().map(person => person.name), ...Object.keys(totals)]);
+  const maxServices = Math.max(1, ...Object.values(totals).map(data => data.services));
+  const maxHours = Math.max(1, ...Object.values(totals).map(data => data.hours));
+  const rows = [...names].filter(name => name.toLowerCase().includes(personSearch)).map(name => {
+    const { services: count, hours } = totals[name] || { services: 0, hours: 0 };
+    return { name, count, hours, activity: (count / maxServices + hours / maxHours) / 2 };
+  }).sort((a, b) => b.activity - a.activity || b.count - a.count || b.hours - a.hours || a.name.localeCompare(b.name, "es"));
+  if (!rows.some(row => row.name === selectedPerson)) selectedPerson = "";
+  $("#personCards").innerHTML = rows.length ? rows.map(({ name, count, hours, activity }) => `
+    <button class="person-card" type="button" data-person-profile="${escapeHtml(name)}" aria-pressed="${name === selectedPerson}" aria-controls="personProfile" style="--activity:${Math.round(activity * 100)}%">
+      <strong>${escapeHtml(name)}</strong>
+      <span>${count} ${count === 1 ? "servicio" : "servicios"} · ${hours.toFixed(1)} h</span>
+    </button>
+  `).join("") : `<p class="muted">Sin bomberos para esa búsqueda.</p>`;
+  renderPersonProfile(services, totals[selectedPerson]);
+}
+
+function isWorkingRole(role) {
+  return role === "D" || role === "CH" || role === "G/P";
 }
 
 function personTotals(services) {
@@ -949,13 +987,13 @@ function personTotals(services) {
   services.forEach(service => {
     const hours = durationHours(service);
     rosterRoleMap(service).forEach((role, person) => {
-      totals[person] ||= { ch: 0, d: 0, r: 0, paid: 0, other: 0, hours: 0 };
+      totals[person] ||= { ch: 0, d: 0, r: 0, paid: 0, services: 0, hours: 0 };
       if (role === "CH") totals[person].ch += 1;
       else if (role === "D") totals[person].d += 1;
       else if (role === "R") totals[person].r += 1;
       else if (role === "G/P") totals[person].paid += 1;
-      else totals[person].other += 1;
-      if (role === "D" || role === "CH") totals[person].hours += hours;
+      totals[person].services += 1;
+      totals[person].hours += hours;
     });
   });
   return totals;
@@ -963,6 +1001,76 @@ function personTotals(services) {
 
 function personMetaMap() {
   return new Map(people().map(person => [person.name, person]));
+}
+
+async function exportGeneralMetrics() {
+  const button = $("#exportGeneralMetrics");
+  const status = $("#metricReportStatus");
+  const Pdf = window.jspdf?.jsPDF;
+  if (!Pdf || !window.html2canvas) {
+    status.textContent = "No se pudo cargar el generador de PDF. Recargá la página y volvé a intentar.";
+    return;
+  }
+
+  const from = metricFrom;
+  const to = metricTo;
+  const displayDate = value => value.split("-").reverse().join("/");
+  const period = `Del ${from ? displayDate(from) : "inicio del registro"} al ${to ? displayDate(to) : "día de hoy"}`;
+  const pages = [
+    ["Resumen de servicios", [".metric-grid", "#metricTrend"]],
+    ["Distribución de los servicios", ["#metricTypes"]],
+    ["Actividad de los móviles", ["#metricFleet"]]
+  ];
+  const snapshots = pages.map(([heading, selectors]) => [
+    heading,
+    selectors.map(selector => $(selector).cloneNode(true))
+  ]);
+  button.disabled = true;
+  status.textContent = "Generando el reporte…";
+  const report = document.createElement("div");
+  report.className = "metric-report";
+  report.setAttribute("aria-hidden", "true");
+  report.inert = true;
+  document.body.append(report);
+
+  try {
+    const pdf = new Pdf({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+    pdf.setProperties({ title: "Informe de actividad operativa", author: "Sociedad de Bomberos Voluntarios Pergamino" });
+    for (const [index, [heading, charts]] of snapshots.entries()) {
+      report.innerHTML = `
+        <header class="metric-report-header">
+          <div>
+            <p>Sociedad de Bomberos Voluntarios Pergamino</p>
+            <h1>Informe de actividad operativa</h1>
+            <p>${escapeHtml(period)}</p>
+          </div>
+          <img src="logo-sbvp.png" alt="">
+        </header>
+        <h2 class="metric-report-heading">${heading}</h2>
+        <footer class="metric-report-footer">SBVP · ${index + 1} de ${pages.length}</footer>
+      `;
+      for (const chart of charts) {
+        chart.removeAttribute("id");
+        $$("[id]", chart).forEach(element => element.removeAttribute("id"));
+        $$("input[type=color]", chart).forEach(input => input.remove());
+        $(".metric-report-footer", report).before(chart);
+      }
+      await $("img", report).decode();
+      const canvas = await window.html2canvas(report, { scale: 2, backgroundColor: "#ffffff" });
+      const scale = Math.min(273 / canvas.width, 186 / canvas.height);
+      const width = canvas.width * scale;
+      if (index > 0) pdf.addPage();
+      pdf.addImage(canvas, "PNG", (297 - width) / 2, 12, width, canvas.height * scale, undefined, "FAST");
+    }
+    pdf.save(`SBVP_Informe_Operativo_${from || "inicio"}_${to || "hoy"}.pdf`);
+    status.textContent = "Reporte descargado.";
+  } catch (error) {
+    console.error("Error al generar el informe operativo", error);
+    status.textContent = "No se pudo generar el reporte PDF. Volvé a intentar.";
+  } finally {
+    report.remove();
+    button.disabled = false;
+  }
 }
 
 function exportPeopleMetrics() {
@@ -1034,31 +1142,45 @@ function safeFilePart(value) {
   return String(value || "").replace(/[^\w-]+/g, "-");
 }
 
-function renderPersonProfile(services) {
+function renderPersonProfile(services, total = { ch: 0, d: 0, r: 0, paid: 0, services: 0, hours: 0 }) {
   const target = $("#personProfile");
+  target.hidden = !selectedPerson;
   if (!selectedPerson) {
-    target.innerHTML = `<p class="muted">Selecciona un bombero para ver el detalle.</p>`;
+    target.replaceChildren();
     return;
   }
   const personServices = services
-    .filter(service => service.crew.some(item => item.person === selectedPerson))
-    .sort((a, b) => (b.fechaSalida || "").localeCompare(a.fechaSalida || ""));
-  const total = personTotals(services)[selectedPerson] || { ch: 0, d: 0, r: 0, paid: 0, other: 0, hours: 0 };
+    .map(service => ({ service, role: rosterRoleMap(service).get(selectedPerson) }))
+    .filter(({ role }) => role)
+    .sort((a, b) => (b.service.fechaSalida || "").localeCompare(a.service.fechaSalida || ""));
   target.innerHTML = `
     <div class="profile-head">
-      <h3>${escapeHtml(selectedPerson)}</h3>
+      <h2>${escapeHtml(selectedPerson)}</h2>
+      <span>${total.services} ${total.services === 1 ? "servicio" : "servicios"}</span>
+      <span>${total.hours.toFixed(1)} h</span>
       <span>CH: ${total.ch}</span>
       <span>D: ${total.d}</span>
       <span>R: ${total.r}</span>
       <span>G/P: ${total.paid}</span>
-      <span>${total.hours.toFixed(1)} hs</span>
     </div>
-    <div class="split">
-      <div class="panel inner-panel"><h3>Tipos de servicio</h3><div id="personTypePie"></div></div>
-      <div class="panel inner-panel"><h3>Servicios recientes</h3><div class="table-list compact">${personServices.length ? personServices.map(service => `<article class="service-item"><strong>Parte ${escapeHtml(service.acta || "S/N")}</strong><span>${escapeHtml(service.fechaSalida || "")}</span><span>${escapeHtml(service.codigo || "")}</span><span>${escapeHtml(service.ubicacion || "")}</span></article>`).join("") : `<p class="muted">Sin servicios en este periodo.</p>`}</div></div>
-    </div>
+    ${personServices.length ? `
+      <div class="person-table-scroll">
+        <table class="person-services" aria-label="Servicios del bombero en el período">
+          <thead><tr><th>Fecha</th><th>Acta</th><th>Tipo de servicio</th><th>Ubicación</th><th>Rol</th><th>Horas</th></tr></thead>
+          <tbody>${personServices.map(({ service, role }) => `
+            <tr>
+              <td>${escapeHtml(service.fechaSalida?.split("-").reverse().join("/") || "—")}</td>
+              <td>${escapeHtml(service.acta || "—")}</td>
+              <td>${escapeHtml(service.codigo || service.tipo || "—")}</td>
+              <td>${escapeHtml(service.ubicacion || "—")}</td>
+              <td>${escapeHtml(role)}</td>
+              <td>${durationHours(service).toFixed(1)}</td>
+            </tr>
+          `).join("")}</tbody>
+        </table>
+      </div>
+    ` : `<p class="muted">Sin servicios en este período.</p>`}
   `;
-  renderPie("#personTypePie", countBy(personServices, service => service.codigo || "Sin codigo"));
 }
 
 function makePrintHtml(service, incomplete = false, mode = "all") {
@@ -1345,7 +1467,12 @@ function bindActions() {
     const personCard = event.target.closest("[data-person-profile]");
     if (personCard) {
       selectedPerson = personCard.dataset.personProfile;
-      renderMetrics(remoteServices);
+      $$("#personCards [data-person-profile]").forEach(card => {
+        card.setAttribute("aria-pressed", String(card === personCard));
+      });
+      const services = filterServicesByPeriod(remoteServices);
+      renderPersonProfile(services, personTotals(services)[selectedPerson]);
+      $("#personProfile").focus();
     }
   });
   $$(".subtab").forEach(tab => tab.addEventListener("click", () => {
@@ -1378,6 +1505,7 @@ function bindActions() {
     renderMetrics(remoteServices);
   });
   $("#exportPeopleMetrics").addEventListener("click", exportPeopleMetrics);
+  $("#exportGeneralMetrics").addEventListener("click", exportGeneralMetrics);
   $("#serviceForm").addEventListener("input", saveCurrentDraft);
   $("#serviceForm").addEventListener("change", saveCurrentDraft);
   $("#serviceForm").addEventListener("submit", event => {

@@ -188,24 +188,28 @@
       </div>
 
       <div id="metric-general" class="metric-pane active">
+        <div class="general-metric-actions">
+          <span id="metricReportStatus" role="status"></span>
+          <button id="exportGeneralMetrics" class="primary" type="button">Descargar reporte PDF</button>
+        </div>
         <div class="metric-grid">
           <article class="metric-card"><span>Servicios</span><strong id="mTotal">0</strong></article>
           <article class="metric-card"><span>Horas hombre</span><strong id="mHours">0</strong></article>
-          <article class="metric-card"><span>Promedio dotacion</span><strong id="mCrew">0</strong></article>
-          <article class="metric-card"><span>Moviles usados</span><strong id="mMobiles">0</strong></article>
+          <article class="metric-card"><span>Promedio de dotación</span><strong id="mCrew">0</strong></article>
+          <article class="metric-card"><span>Móviles usados</span><strong id="mMobiles">0</strong></article>
         </div>
-        <div class="panel">
-          <div class="section-head">
-            <h2>Servicios por fecha y tipo</h2>
-            <div id="typeColorControls" class="color-controls"></div>
-          </div>
+        <div id="metricTrend" class="panel">
+          <h2>Servicios por fecha y tipo</h2>
           <div id="serviceCurve" class="curve-chart"></div>
         </div>
-        <div class="split">
+        <div id="metricTypes" class="metric-pair">
           <div class="panel"><h2>Tipos de servicio</h2><div id="typeMetrics" class="bars"></div></div>
-          <div class="panel"><h2>Torta por tipo</h2><div id="typePie" class="pie-panel"></div></div>
+          <div class="panel"><h2>Distribución por tipo</h2><div id="typePie" class="pie-panel"></div></div>
         </div>
-        <div class="panel"><h2>Km por movil</h2><div id="kmByMobile" class="bars"></div></div>
+        <div id="metricFleet" class="metric-pair">
+          <div class="panel"><h2>Km por móvil</h2><div id="kmByMobile" class="bars"></div></div>
+          <div class="panel"><h2>Hs de trabajo por móvil</h2><div id="hoursByMobile" class="bars"></div></div>
+        </div>
       </div>
 
       <div id="metric-movil" class="metric-pane">
@@ -216,19 +220,18 @@
       </div>
 
       <div id="metric-bombero" class="metric-pane">
-        <div class="split metrics-profile-layout">
-          <div class="panel">
-            <div class="section-head">
-              <h2>Bomberos</h2>
-              <div class="metric-actions">
-                <button id="exportPeopleMetrics" class="secondary" type="button">Descargar Excel</button>
-                <label class="search-with-icon"><span>⌕</span><input id="personSearch" class="search" placeholder="Buscar bombero"></label>
-              </div>
+        <div class="panel">
+          <div class="section-head">
+            <h2>Bomberos</h2>
+            <div class="metric-actions">
+              <button id="exportPeopleMetrics" class="secondary" type="button">Descargar Excel</button>
+              <label class="search-with-icon"><span>⌕</span><input id="personSearch" class="search" placeholder="Buscar bombero" aria-label="Buscar bombero"></label>
             </div>
-            <div id="personCards" class="profile-grid"></div>
           </div>
-          <div class="panel"><h2>Perfil del bombero</h2><div id="personProfile"></div></div>
+          <div class="activity-scale"><span>Menor actividad</span><span class="activity-gradient" aria-hidden="true"></span><span>Mayor actividad</span></div>
+          <div id="personCards" class="people-grid"></div>
         </div>
+        <section id="personProfile" class="panel person-detail" aria-label="Detalle del bombero" tabindex="-1" hidden></section>
       </div>
     </section>
   </main>
@@ -243,6 +246,8 @@
 
   <div id="printRoot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="app.js"></script>
 </body>
 </html>
