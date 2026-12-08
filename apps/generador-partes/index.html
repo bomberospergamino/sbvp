@@ -26,7 +26,8 @@
     <button class="tab" data-view="pendientes">Para completar <span id="pendingBadge">0</span></button>
     <button class="tab" data-view="imprimir">Para imprimir <span id="printBadge">0</span></button>
     <button class="tab" data-view="historico">Historico</button>
-    <button class="tab" data-view="metricas">Metricas</button>
+    <button class="tab" data-view="metricas">Métricas</button>
+    <button class="tab" data-view="observaciones">Observaciones</button>
   </nav>
 
   <main>
@@ -173,6 +174,7 @@
           <div>
             <h2>Metricas</h2>
             <p id="periodText">Usted esta viendo el periodo completo.</p>
+            <p id="undatedMetricText" class="muted" hidden></p>
           </div>
           <div class="period-filter">
             <label>Desde<input id="metricFrom" type="date"></label>
@@ -232,6 +234,13 @@
           <div id="personCards" class="people-grid"></div>
         </div>
         <section id="personProfile" class="panel person-detail" aria-label="Detalle del bombero" tabindex="-1" hidden></section>
+      </div>
+    </section>
+    <section id="observaciones" class="view" aria-labelledby="observationsTitle">
+      <div class="panel">
+        <h2 id="observationsTitle">Observaciones de los partes</h2>
+        <dl id="serviceObservations" class="service-observations"></dl>
+        <p id="noServiceObservations" class="muted" hidden>No hay observaciones registradas.</p>
       </div>
     </section>
   </main>

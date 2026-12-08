@@ -105,6 +105,7 @@ let personSearch = "";
 let pendingSearch = "";
 let printSearch = "";
 let metricBoundsReady = false;
+let metricFilterApplied = false;
 const typeColors = {};
 const defaultTypeColors = ["#123f73", "#1f7a4f", "#c9972d", "#8f1d1d", "#5d5fef", "#167f92", "#9b5d16", "#4c6f2b", "#6a3d9a", "#444", "#a64078"];
 
@@ -501,6 +502,7 @@ function normalizeRemoteData(data) {
       printedFrontAt: isoDateTime(row.frente_impreso_en),
       printedCrewAt: isoDateTime(row.dotacion_impresa_en),
       updatedAt: isoDateTime(row.actualizado_en),
+      historyObservation: textValue(row.observacion_historico),
       crew: (crewById[id] || []).map(item => ({ person: textValue(item.persona), role: textValue(item.rol) })).filter(item => item.person),
       mobiles: (mobileById[id] || []).map(item => ({
         name: textValue(item.movil),
@@ -691,6 +693,19 @@ async function renderAll() {
   renderCompletionEditor(selected);
   renderHistory(services);
   renderMetrics(services);
+  renderObservations(services);
+}
+
+function renderObservations(services) {
+  const observations = services.filter(service => service.historyObservation)
+    .sort((a, b) => a.acta.localeCompare(b.acta, "es", { numeric: true }));
+  $("#serviceObservations").innerHTML = observations.map(service => `
+    <div>
+      <dt>Acta ${escapeHtml(service.acta)}</dt>
+      <dd>${escapeHtml(service.historyObservation)}</dd>
+    </div>
+  `).join("");
+  $("#noServiceObservations").hidden = observations.length > 0;
 }
 
 function matchesSearch(service, term) {
@@ -726,6 +741,12 @@ function renderMetrics(services) {
   ensureMetricBounds(services);
   const filtered = filterServicesByPeriod(services);
   renderPeriodText();
+  const undated = filtered.filter(service => !serviceMetricDate(service)).length;
+  const undatedText = $("#undatedMetricText");
+  undatedText.hidden = !undated;
+  undatedText.textContent = undated === 1
+    ? "El total incluye un acta sin fecha, que no figura en el gráfico por fecha."
+    : `El total incluye ${undated} actas sin fecha, que no figuran en el gráfico por fecha.`;
   const total = filtered.length;
   const withCrew = filtered.filter(service => service.crew?.length);
   let hours = 0;
@@ -751,17 +772,23 @@ function renderMetrics(services) {
 
 function ensureMetricBounds(services) {
   if (metricBoundsReady) return;
-  const dates = services.map(service => service.fechaSalida || service.createdAt?.slice(0, 10)).filter(Boolean).sort();
+  const dates = services.map(serviceMetricDate).filter(Boolean).sort();
   metricFrom = dates[0] || "";
   metricTo = today();
   $("#metricFrom").value = metricFrom;
   $("#metricTo").value = metricTo;
   metricBoundsReady = true;
+  metricFilterApplied = false;
+}
+
+function serviceMetricDate(service) {
+  return service.fechaSalida || (service.historyObservation ? "" : service.createdAt?.slice(0, 10)) || "";
 }
 
 function filterServicesByPeriod(services) {
   return services.filter(service => {
-    const value = service.fechaSalida || service.createdAt?.slice(0, 10) || "";
+    const value = serviceMetricDate(service);
+    if (!value) return !metricFilterApplied || (!metricFrom && !metricTo);
     if (metricFrom && value < metricFrom) return false;
     if (metricTo && value > metricTo) return false;
     return true;
@@ -823,6 +850,7 @@ function renderBars(selector, data, suffix = "") {
 }
 
 function renderCurve(services) {
+  services = services.filter(serviceMetricDate);
   const periods = [...new Set(services.map(servicePeriod).filter(Boolean))].sort();
   const types = [...new Set(services.map(s => s.codigo || "Sin codigo"))].sort();
   if (!periods.length || !types.length) {
@@ -890,8 +918,7 @@ function renderCurve(services) {
 }
 
 function servicePeriod(service) {
-  const value = service.fechaSalida || service.createdAt?.slice(0, 10) || "";
-  return value ? value.slice(0, 7) : "";
+  return serviceMetricDate(service).slice(0, 7);
 }
 
 function formatChartPeriod(period) {
@@ -1017,7 +1044,7 @@ async function exportGeneralMetrics() {
   const displayDate = value => value.split("-").reverse().join("/");
   const period = `Del ${from ? displayDate(from) : "inicio del registro"} al ${to ? displayDate(to) : "día de hoy"}`;
   const pages = [
-    ["Resumen de servicios", [".metric-grid", "#metricTrend"]],
+    ["Resumen de servicios", [".metric-grid", "#undatedMetricText", "#metricTrend"]],
     ["Distribución de los servicios", ["#metricTypes"]],
     ["Actividad de los móviles", ["#metricFleet"]]
   ];
@@ -1495,6 +1522,7 @@ function bindActions() {
     renderAll();
   });
   $("#applyMetricFilter").addEventListener("click", () => {
+    metricFilterApplied = true;
     metricFrom = $("#metricFrom").value;
     metricTo = $("#metricTo").value;
     renderAll();

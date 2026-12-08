@@ -149,6 +149,30 @@ main {
 
 .panel-title { margin-bottom: 22px; }
 
+.service-observations {
+  margin: 10px 0 0;
+}
+
+.service-observations > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.service-observations > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.service-observations dt {
+  color: var(--blue-dark);
+  font-weight: 750;
+}
+
+.service-observations dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
 .metric-actions {
   display: flex;
   align-items: center;
