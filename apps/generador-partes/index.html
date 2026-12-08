@@ -26,7 +26,8 @@
     <button class="tab" data-view="pendientes">Para completar <span id="pendingBadge">0</span></button>
     <button class="tab" data-view="imprimir">Para imprimir <span id="printBadge">0</span></button>
     <button class="tab" data-view="historico">Historico</button>
-    <button class="tab" data-view="metricas">Metricas</button>
+    <button class="tab" data-view="metricas">Métricas</button>
+    <button class="tab" data-view="observaciones">Observaciones</button>
   </nav>
 
   <main>
@@ -45,7 +46,7 @@
         </div>
 
         <div class="form-block">
-          <div class="grid four compact-fields">
+          <div class="grid three compact-fields">
             <fieldset class="inline-fieldset">
               <legend>Parte de servicio</legend>
               <div class="service-number">
@@ -70,44 +71,36 @@
         </div>
 
         <div class="form-block">
-          <h3>Fecha y hora de llamada</h3>
-          <div class="grid two compact-fields">
-            <label>Fecha llamada<input name="fechaLlamada" type="date"></label>
-            <label>Hora llamada<input name="horaLlamada" type="time"></label>
-          </div>
-        </div>
-
-        <div class="form-block">
-          <h3>Salida y regreso</h3>
-          <div class="grid four">
-            <label>Fecha salida<input name="fechaSalida" type="date" required></label>
-            <label>Hora salida<input name="horaSalida" type="time" required></label>
-            <label>Fecha regreso<input name="fechaRegreso" type="date"></label>
-            <label>Hora regreso<input name="horaRegreso" type="time"></label>
-          </div>
-        </div>
-
-        <div class="form-block">
-          <h3>Responsables</h3>
-          <div class="grid two compact-fields">
-            <label>Persona a cargo<select name="aCargo"></select></label>
-            <label>Operador/a<select name="operador"></select></label>
+          <h3>Horarios del servicio</h3>
+          <div class="service-times">
+            <div class="time-pair">
+              <label>Fecha de llamada<input name="fechaLlamada" type="date"></label>
+              <label>Hora de llamada<input name="horaLlamada" type="time"></label>
+            </div>
+            <div class="time-pair">
+              <label>Fecha de salida<input name="fechaSalida" type="date" required></label>
+              <label>Hora de salida<input name="horaSalida" type="time" required></label>
+            </div>
+            <div class="time-pair">
+              <label>Fecha de regreso<input name="fechaRegreso" type="date"></label>
+              <label>Hora de regreso<input name="horaRegreso" type="time"></label>
+            </div>
           </div>
         </div>
 
         <div class="form-block">
           <div class="section-head">
-            <h3>Moviles</h3>
-            <button type="button" id="addMobile" class="ghost">Agregar movil</button>
+            <h3>Móviles y responsables</h3>
+            <button type="button" id="addMobile" class="ghost">Agregar móvil</button>
           </div>
-          <div class="mobile-header">
-            <span>Movil</span>
-            <span>Chofer</span>
+          <div class="service-assignment">
+            <div id="mobileRows"></div>
+            <label>Operador/a<select name="operador"></select></label>
+            <label>Persona a cargo<select name="aCargo"></select></label>
           </div>
-          <div id="mobileRows" class="stack mobile-stack"></div>
         </div>
 
-        <div class="form-block dotacion-block">
+        <div class="form-block">
           <div class="section-head">
             <h3>Dotacion</h3>
             <button type="button" id="clearCrew" class="ghost">Limpiar dotacion</button>
@@ -173,6 +166,7 @@
           <div>
             <h2>Metricas</h2>
             <p id="periodText">Usted esta viendo el periodo completo.</p>
+            <p id="undatedMetricText" class="muted" hidden></p>
           </div>
           <div class="period-filter">
             <label>Desde<input id="metricFrom" type="date"></label>
@@ -188,24 +182,28 @@
       </div>
 
       <div id="metric-general" class="metric-pane active">
+        <div class="general-metric-actions">
+          <span id="metricReportStatus" role="status"></span>
+          <button id="exportGeneralMetrics" class="primary" type="button">Descargar reporte PDF</button>
+        </div>
         <div class="metric-grid">
           <article class="metric-card"><span>Servicios</span><strong id="mTotal">0</strong></article>
           <article class="metric-card"><span>Horas hombre</span><strong id="mHours">0</strong></article>
-          <article class="metric-card"><span>Promedio dotacion</span><strong id="mCrew">0</strong></article>
-          <article class="metric-card"><span>Moviles usados</span><strong id="mMobiles">0</strong></article>
+          <article class="metric-card"><span>Promedio de dotación</span><strong id="mCrew">0</strong></article>
+          <article class="metric-card"><span>Móviles usados</span><strong id="mMobiles">0</strong></article>
         </div>
-        <div class="panel">
-          <div class="section-head">
-            <h2>Servicios por fecha y tipo</h2>
-            <div id="typeColorControls" class="color-controls"></div>
-          </div>
+        <div id="metricTrend" class="panel">
+          <h2>Servicios por fecha y tipo</h2>
           <div id="serviceCurve" class="curve-chart"></div>
         </div>
-        <div class="split">
+        <div id="metricTypes" class="metric-pair">
           <div class="panel"><h2>Tipos de servicio</h2><div id="typeMetrics" class="bars"></div></div>
-          <div class="panel"><h2>Torta por tipo</h2><div id="typePie" class="pie-panel"></div></div>
+          <div class="panel"><h2>Distribución por tipo</h2><div id="typePie" class="pie-panel"></div></div>
         </div>
-        <div class="panel"><h2>Km por movil</h2><div id="kmByMobile" class="bars"></div></div>
+        <div id="metricFleet" class="metric-pair">
+          <div class="panel"><h2>Km por móvil</h2><div id="kmByMobile" class="bars"></div></div>
+          <div class="panel"><h2>Hs de trabajo por móvil</h2><div id="hoursByMobile" class="bars"></div></div>
+        </div>
       </div>
 
       <div id="metric-movil" class="metric-pane">
@@ -216,33 +214,41 @@
       </div>
 
       <div id="metric-bombero" class="metric-pane">
-        <div class="split metrics-profile-layout">
-          <div class="panel">
-            <div class="section-head">
-              <h2>Bomberos</h2>
-              <div class="metric-actions">
-                <button id="exportPeopleMetrics" class="secondary" type="button">Descargar Excel</button>
-                <label class="search-with-icon"><span>⌕</span><input id="personSearch" class="search" placeholder="Buscar bombero"></label>
-              </div>
+        <div class="panel">
+          <div class="section-head">
+            <h2>Bomberos</h2>
+            <div class="metric-actions">
+              <button id="exportPeopleMetrics" class="secondary" type="button">Descargar Excel</button>
+              <label class="search-with-icon"><span>⌕</span><input id="personSearch" class="search" placeholder="Buscar bombero" aria-label="Buscar bombero"></label>
             </div>
-            <div id="personCards" class="profile-grid"></div>
           </div>
-          <div class="panel"><h2>Perfil del bombero</h2><div id="personProfile"></div></div>
+          <div class="activity-scale"><span>Menor actividad</span><span class="activity-gradient" aria-hidden="true"></span><span>Mayor actividad</span></div>
+          <div id="personCards" class="people-grid"></div>
         </div>
+        <section id="personProfile" class="panel person-detail" aria-label="Detalle del bombero" tabindex="-1" hidden></section>
+      </div>
+    </section>
+    <section id="observaciones" class="view" aria-labelledby="observationsTitle">
+      <div class="panel">
+        <h2 id="observationsTitle">Observaciones de los partes</h2>
+        <dl id="serviceObservations" class="service-observations"></dl>
+        <p id="noServiceObservations" class="muted" hidden>No hay observaciones registradas.</p>
       </div>
     </section>
   </main>
 
   <template id="mobileTemplate">
-    <div class="row-card mobile-row">
-      <select class="mobile-name"></select>
-      <select class="mobile-driver"></select>
-      <button type="button" class="icon remove" title="Quitar">x</button>
+    <div class="mobile-row">
+      <label>Móvil<select class="mobile-name"></select></label>
+      <label>Chofer<select class="mobile-driver"></select></label>
+      <button type="button" class="icon remove" aria-label="Quitar móvil" title="Quitar móvil">×</button>
     </div>
   </template>
 
   <div id="printRoot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="app.js"></script>
 </body>
 </html>
