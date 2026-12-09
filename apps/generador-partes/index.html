@@ -94,16 +94,22 @@
             <button type="button" id="addMobile" class="ghost">Agregar móvil</button>
           </div>
           <div class="service-assignment">
-            <div id="mobileRows"></div>
             <label>Operador/a<select name="operador"></select></label>
             <label>Persona a cargo<select name="aCargo"></select></label>
+            <div id="mobileRows"></div>
           </div>
         </div>
 
         <div class="form-block">
           <div class="section-head">
-            <h3>Dotacion</h3>
-            <button type="button" id="clearCrew" class="ghost">Limpiar dotacion</button>
+            <h3>Dotación</h3>
+            <div class="crew-controls">
+              <label class="search-with-icon">
+                <span class="crew-search-icon" aria-hidden="true"></span>
+                <input id="crewSearch" type="search" placeholder="Buscar en dotación" aria-label="Buscar en dotación" aria-controls="crewPanel" autocomplete="off">
+              </label>
+              <button type="button" id="clearCrew" class="ghost">Limpiar dotación</button>
+            </div>
           </div>
           <div class="crew-legend">
             <span class="legend-dot duty"></span>D / CH
@@ -111,6 +117,7 @@
             <span class="legend-dot paid"></span>G/P
           </div>
           <div id="crewPanel" class="crew-panel"></div>
+          <p id="crewSearchEmpty" class="muted" role="status" hidden>Sin coincidencias en la dotación.</p>
         </div>
 
         <div class="actions">
@@ -238,8 +245,8 @@
 
   <template id="mobileTemplate">
     <div class="mobile-row">
-      <label>Móvil<select class="mobile-name"></select></label>
       <label>Chofer<select class="mobile-driver"></select></label>
+      <label>Móvil<select class="mobile-name"></select></label>
       <button type="button" class="icon remove" aria-label="Quitar móvil" title="Quitar móvil">×</button>
     </div>
   </template>

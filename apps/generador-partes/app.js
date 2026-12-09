@@ -264,6 +264,18 @@ function renderCrewPanel(selectedCrew = []) {
       card.className = `crew-person-card ${roleClass(event.target.value)}`;
     });
   });
+  filterCrewPanel();
+}
+
+function filterCrewPanel() {
+  const words = personNameKey($("#crewSearch").value).split(" ").filter(Boolean);
+  let matches = 0;
+  for (const card of $$(".crew-person-card", $("#crewPanel"))) {
+    const name = personNameKey(card.dataset.person);
+    card.hidden = !words.every(word => name.includes(word));
+    if (!card.hidden) matches += 1;
+  }
+  $("#crewSearchEmpty").hidden = !words.length || matches > 0;
 }
 
 function roleClass(role) {
@@ -1583,6 +1595,10 @@ function bindActions() {
   }));
   $("#addMobile").addEventListener("click", () => addMobileRow());
   $("#clearCrew").addEventListener("click", () => renderCrewPanel());
+  $("#crewSearch").addEventListener("input", filterCrewPanel);
+  $("#crewSearch").addEventListener("keydown", event => {
+    if (event.key === "Enter") event.preventDefault();
+  });
   $("#addLoadSlot").addEventListener("click", addLoadSlot);
   $("#newBlank").addEventListener("click", resetForm);
   $("#printDraft").addEventListener("click", printDraftFromForm);
