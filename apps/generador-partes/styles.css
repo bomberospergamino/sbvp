@@ -308,7 +308,7 @@ main {
 }
 
 .service-assignment {
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr);
   align-items: start;
 }
 
@@ -940,6 +940,36 @@ input:focus, select:focus, textarea:focus {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 198px), 1fr));
   gap: 7px;
+}
+
+.crew-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.crew-search-icon {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.crew-search-icon::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 6px;
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.crew-person-card[hidden] {
+  display: none;
 }
 
 .crew-person-card {
