@@ -525,6 +525,14 @@ input:focus, select:focus, textarea:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.metric-pair .bar-total {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--blue-dark);
+  font-weight: 800;
+}
+
 .curve-chart svg {
   width: 100%;
   height: auto;
@@ -747,7 +755,7 @@ input:focus, select:focus, textarea:focus {
   width: 54px;
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(90deg, #f4f8fc, #70bbdd);
+  background: linear-gradient(90deg, hsl(0 73% 83%), hsl(60 73% 83%), hsl(120 73% 83%));
 }
 
 .person-card {
@@ -759,8 +767,7 @@ input:focus, select:focus, textarea:focus {
   padding: 8px 10px;
   border: 1px solid #d1e0e9;
   border-radius: 7px;
-  background: #f4f8fc;
-  background: color-mix(in srgb, #70bbdd var(--activity), #f4f8fc);
+  background: hsl(var(--activity-hue, 0) 73% 83%);
   color: #102d44;
   text-align: left;
   font-size: 13px;
@@ -770,6 +777,12 @@ input:focus, select:focus, textarea:focus {
 .person-card span {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.person-card-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 7px;
 }
 
 .person-card:is(:hover, :focus-visible, [aria-pressed="true"]) {
