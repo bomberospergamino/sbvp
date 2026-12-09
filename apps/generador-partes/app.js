@@ -111,6 +111,37 @@ const defaultTypeColors = ["#123f73", "#1f7a4f", "#c9972d", "#8f1d1d", "#5d5fef"
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
+function personNameKey(value) {
+  return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "")
+    .toUpperCase().replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const historicalNameAliases = new Map([
+  ["Marcello, An.", "MARCELLO, ANA LUZ"],
+  ["Echeverría, Debora Marisola", "ECHEVERRÍA, DÉBORA"],
+  ["Echeverría, Debora Marisol", "ECHEVERRÍA, DÉBORA"],
+  ["Días, Karen Ludmila", "DIAZ, LUDMILA"],
+  ["Diaz, Karen Ludmila", "DIAZ, LUDMILA"],
+  ["Baronio, Lucia Belén", "BARONIO, LUCIA"],
+  ["Baronio, Lucia B", "BARONIO, LUCIA"],
+  ["Seta, Francisco Ezequiel", "SETA, FRANCISCO E"],
+  ["Puchulo, Macarena Nahir", "PUCHULO, MACARENA N"],
+  ["Milluzo, Nahuel Martín", "MILLUZO, NAHUEL"],
+  ["Milluzzo, Nahuel Martín", "MILLUZO, NAHUEL"],
+  ["Gradiche Alevatto Brisa T.", "GRADICHE, BRISA TRINIDAD"],
+  ["Frias, Estefanía Fernanda", "FRIAS, ESTEFANIA F"],
+  ["Ramirez, Mi.", "RAMÍREZ, MIQUEAS JOEL"],
+  ["Ramirez, Miqueas Joel", "RAMÍREZ, MIQUEAS JOEL"],
+  ["Santoro, Juan Ignacio", "SANTORO, IGNACIO"],
+  ["Aviles Fernandez, Marcos H.", "AVILES F, MARCOS"],
+  ["Avilés F., Marcos", "AVILES F, MARCOS"]
+].flatMap(([alias, name]) => [[personNameKey(alias), name], [personNameKey(name), name]]));
+
+function canonicalPersonName(value) {
+  const name = textValue(value);
+  return historicalNameAliases.get(personNameKey(name)) || name;
+}
+
 function people() {
   return roster;
 }
@@ -461,6 +492,7 @@ async function loadRemoteServices() {
 function normalizeRemoteData(data) {
   const crewById = groupRows(data.dotacion || [], "servicio_id");
   const mobileById = groupRows(data.moviles || [], "servicio_id");
+  const rosterByName = new Map(people().map(person => [personNameKey(person.name), canonicalPersonName(person.name)]));
   const services = (data.servicios || []).map(row => {
     const id = textValue(row.servicio_id) || generateId(row.parte_servicio);
     const acta = textValue(row.parte_servicio);
@@ -502,7 +534,10 @@ function normalizeRemoteData(data) {
       printedCrewAt: isoDateTime(row.dotacion_impresa_en),
       updatedAt: isoDateTime(row.actualizado_en),
       historyObservation: textValue(row.observacion_historico),
-      crew: (crewById[id] || []).map(item => ({ person: textValue(item.persona), role: textValue(item.rol) })).filter(item => item.person),
+      crew: (crewById[id] || []).map(item => {
+        const name = canonicalPersonName(item.persona);
+        return { person: rosterByName.get(personNameKey(name)) || name, role: textValue(item.rol) };
+      }).filter(item => item.person),
       mobiles: (mobileById[id] || []).map(item => ({
         name: textValue(item.movil),
         driver: textValue(item.chofer),
@@ -1406,7 +1441,7 @@ function parsePeopleRows(rows) {
     const lastName = lastNameIndex >= 0 ? String(row[lastNameIndex] || "").trim() : "";
     const firstName = firstNameIndex >= 0 && firstNameIndex !== lastNameIndex ? String(row[firstNameIndex] || "").trim() : "";
     const fallbackName = String(row[0] || "").trim();
-    const name = fullName || (lastName && firstName ? `${lastName}, ${firstName}` : lastName || fallbackName);
+    const name = canonicalPersonName(fullName || (lastName && firstName ? `${lastName}, ${firstName}` : lastName || fallbackName));
     return {
       name,
       grade: String(row[gradeIndex] || "").trim(),
@@ -1422,8 +1457,39 @@ async function syncPeopleFromSheet(showProgress = true) {
     const response = await fetch(PERSONAL_SHEET_CSV_URL, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
-    const rows = text.split(/\r?\n/).filter(Boolean).map(splitCsvLine);
-    const imported = parsePeopleRows(rows);
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (char === '"') {
+        if (quoted && text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else quoted = !quoted;
+      } else if (!quoted && (char === "," || char === "\n" || char === "\r")) {
+        row.push(field);
+        field = "";
+        if (char !== ",") {
+          if (char === "\r" && text[i + 1] === "\n") i += 1;
+          rows.push(row);
+          row = [];
+        }
+      } else field += char;
+    }
+    if (quoted) throw new Error("CSV de PERSONAL incompleto");
+    if (row.length || field) rows.push([...row, field]);
+    const header = (rows[0] || []).map(cell => cell.trim().toLowerCase());
+    if (!header.includes("apellido_nombre") || !header.includes("persona_id")) {
+      throw new Error("La respuesta no corresponde al padrón PERSONAL");
+    }
+    const nameIndex = header.indexOf("apellido_nombre");
+    const legajoIndex = header.indexOf("persona_id");
+    const imported = parsePeopleRows([rows[0], ...rows.slice(1).filter(row =>
+      /^\d+$/.test(String(row[legajoIndex] || "").trim())
+      && /^[\p{L}\p{M} .'-]+,\s*[\p{L}\p{M} .'-]+$/u.test(String(row[nameIndex] || "").trim())
+    )]);
     if (!imported.length) throw new Error("No se encontraron filas de personal");
     roster = imported;
     refreshPeopleControls();
