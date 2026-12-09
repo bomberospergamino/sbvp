@@ -5,7 +5,7 @@ const seed = {
     "09-CEREMONIAL", "10-MAT PEL", "11-INCENDIO FORESTAL"
   ],
   roles: ["D", "R", "CH", "G/P"],
-  mobiles: ["Movil N° 1", "Movil N° 3", "Movil N° 5", "Movil N° 6", "Movil N° 8", "Movil N° 9", "Movil N° 11", "Movil N° 12", "Movil N° 19", "Movil N° 24", "Movil N° 25", "Movil N° 26", "Movil N° 27"],
+  mobiles: ["Movil N° 1", "Movil N° 3", "Movil N° 5", "Movil N° 6", "Movil N° 7", "Movil N° 8", "Movil N° 9", "Movil N° 11", "Movil N° 12", "Movil N° 19", "Movil N° 24", "Movil N° 25", "Movil N° 26", "Movil N° 27"],
   people: [
     ["Morro, Marcos", "Oficial Principal"],
     ["Van Becelaere, David", "Oficial Inspector"],
@@ -105,7 +105,6 @@ let personSearch = "";
 let pendingSearch = "";
 let printSearch = "";
 let metricBoundsReady = false;
-let metricFilterApplied = false;
 const typeColors = {};
 const defaultTypeColors = ["#123f73", "#1f7a4f", "#c9972d", "#8f1d1d", "#5d5fef", "#167f92", "#9b5d16", "#4c6f2b", "#6a3d9a", "#444", "#a64078"];
 
@@ -764,8 +763,8 @@ function renderMetrics(services) {
   renderCurve(filtered);
   renderBars("#typeMetrics", countBy(filtered, s => s.codigo || "Sin codigo"));
   renderPie("#typePie", countBy(filtered, s => s.codigo || "Sin codigo"));
-  renderBars("#kmByMobile", fleetTotals(mobileKm(filtered)), " km");
-  renderBars("#hoursByMobile", fleetTotals(mobileHours(filtered)), " hs");
+  renderBars("#kmByMobile", fleetTotals(mobileKm(filtered)), " km", true);
+  renderBars("#hoursByMobile", fleetTotals(mobileHours(filtered)), " hs", true);
   renderMobileCards(filtered);
   renderPeopleCards(filtered);
 }
@@ -778,20 +777,23 @@ function ensureMetricBounds(services) {
   $("#metricFrom").value = metricFrom;
   $("#metricTo").value = metricTo;
   metricBoundsReady = true;
-  metricFilterApplied = false;
 }
 
 function serviceMetricDate(service) {
-  return service.fechaSalida || (service.historyObservation ? "" : service.createdAt?.slice(0, 10)) || "";
+  if (service.fechaSalida) return service.fechaSalida;
+  if (service.historyObservation || service.id?.startsWith("historico-")) return "";
+  return service.createdAt?.slice(0, 10) || "";
 }
 
 function filterServicesByPeriod(services) {
+  const dateInPeriod = value => (!metricFrom || value >= metricFrom) && (!metricTo || value <= metricTo);
+  const coversHistory = services.every(service => {
+    const value = serviceMetricDate(service);
+    return !value || dateInPeriod(value);
+  });
   return services.filter(service => {
     const value = serviceMetricDate(service);
-    if (!value) return !metricFilterApplied || (!metricFrom && !metricTo);
-    if (metricFrom && value < metricFrom) return false;
-    if (metricTo && value > metricTo) return false;
-    return true;
+    return value ? dateInPeriod(value) : coversHistory;
   });
 }
 
@@ -836,17 +838,20 @@ function fleetTotals(totals) {
   return { ...Object.fromEntries(seed.mobiles.map(name => [name, 0])), ...totals };
 }
 
-function renderBars(selector, data, suffix = "") {
+function renderBars(selector, data, suffix = "", showTotal = false) {
   const entries = Object.entries(data);
   if (!suffix) entries.sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map(([, value]) => value));
+  const total = showTotal ? `
+    <div class="bar bar-total"><span>TOTAL</span><strong>${entries.reduce((sum, [, value]) => sum + value, 0).toFixed(1)}${suffix}</strong></div>
+  ` : "";
   $(selector).innerHTML = entries.length ? entries.map(([label, value]) => `
     <div class="bar">
       <span>${escapeHtml(label)}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${(value / max) * 100}%"></div></div>
       <strong>${Number(value).toFixed(suffix ? 1 : 0)}${suffix}</strong>
     </div>
-  `).join("") : `<p class="muted">Sin datos todavia.</p>`;
+  `).join("") + total : `<p class="muted">Sin datos todavia.</p>`;
 }
 
 function renderCurve(services) {
@@ -989,17 +994,17 @@ function renderMobileProfile(services) {
 function renderPeopleCards(services) {
   const totals = personTotals(services);
   const names = new Set([...people().map(person => person.name), ...Object.keys(totals)]);
-  const maxServices = Math.max(1, ...Object.values(totals).map(data => data.services));
-  const maxHours = Math.max(1, ...Object.values(totals).map(data => data.hours));
+  const maxServices = Math.max(1, ...Object.values(totals).map(data => data.d + data.ch + data.r));
   const rows = [...names].filter(name => name.toLowerCase().includes(personSearch)).map(name => {
-    const { services: count, hours } = totals[name] || { services: 0, hours: 0 };
-    return { name, count, hours, activity: (count / maxServices + hours / maxHours) / 2 };
-  }).sort((a, b) => b.activity - a.activity || b.count - a.count || b.hours - a.hours || a.name.localeCompare(b.name, "es"));
+    const { d, ch, r, paid, hours } = totals[name] || { d: 0, ch: 0, r: 0, paid: 0, hours: 0 };
+    return { name, d, ch, r, paid, hours, count: d + ch + r };
+  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
   if (!rows.some(row => row.name === selectedPerson)) selectedPerson = "";
-  $("#personCards").innerHTML = rows.length ? rows.map(({ name, count, hours, activity }) => `
-    <button class="person-card" type="button" data-person-profile="${escapeHtml(name)}" aria-pressed="${name === selectedPerson}" aria-controls="personProfile" style="--activity:${Math.round(activity * 100)}%">
+  $("#personCards").innerHTML = rows.length ? rows.map(({ name, d, ch, r, paid, count, hours }) => `
+    <button class="person-card" type="button" data-person-profile="${escapeHtml(name)}" aria-pressed="${name === selectedPerson}" aria-controls="personProfile" style="--activity-hue:${Math.round(count / maxServices * 120)}">
       <strong>${escapeHtml(name)}</strong>
-      <span>${count} ${count === 1 ? "servicio" : "servicios"} · ${hours.toFixed(1)} h</span>
+      <span>${count} D + CH + R · ${hours.toFixed(1)} h</span>
+      <span class="person-card-roles"><span>D ${d}</span><span>CH ${ch}</span><span>R ${r}</span><span>G/P ${paid}</span></span>
     </button>
   `).join("") : `<p class="muted">Sin bomberos para esa búsqueda.</p>`;
   renderPersonProfile(services, totals[selectedPerson]);
@@ -1522,7 +1527,6 @@ function bindActions() {
     renderAll();
   });
   $("#applyMetricFilter").addEventListener("click", () => {
-    metricFilterApplied = true;
     metricFrom = $("#metricFrom").value;
     metricTo = $("#metricTo").value;
     renderAll();
