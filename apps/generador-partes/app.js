@@ -708,8 +708,14 @@ function renderCompletionEditor(service) {
 async function renderAll() {
   const services = [...remoteServices];
   services.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const last = services[0];
-  $("#lastService").textContent = last ? `Parte ${last.acta || "S/N"}` : "Sin partes";
+  const year = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric" }).format(new Date());
+  const shortYear = year.slice(-2);
+  let highest = 0;
+  for (const service of services) {
+    const acta = String(service.acta || "").match(/^\s*(\d+)\s*\/\s*(\d{2}|\d{4})\s*$/);
+    if (acta && (acta[2] === year || acta[2] === shortYear)) highest = Math.max(highest, Number(acta[1]));
+  }
+  $("#lastService").textContent = highest ? `Parte ${highest}/${shortYear}` : `Sin partes de ${year}`;
   const pending = services
     .filter(s => !s.status || s.status === "pending")
     .filter(service => matchesSearch(service, pendingSearch));
@@ -739,7 +745,14 @@ function renderObservations(services) {
       <dd>${escapeHtml(service.historyObservation)}</dd>
     </div>
   `).join("");
-  $("#noServiceObservations").hidden = observations.length > 0;
+  const undated = services.filter(service => !serviceMetricDate(service))
+    .map(service => service.acta).sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+  const undatedText = $("#undatedMetricText");
+  undatedText.hidden = undated.length === 0;
+  undatedText.textContent = undated.length
+    ? `Actas sin fecha de salida: ${undated.join(", ")}. Se incluyen en el total del histórico completo.`
+    : "";
+  $("#noServiceObservations").hidden = observations.length > 0 || undated.length > 0;
 }
 
 function matchesSearch(service, term) {
@@ -774,13 +787,6 @@ function renderHistory(services) {
 function renderMetrics(services) {
   ensureMetricBounds(services);
   const filtered = filterServicesByPeriod(services);
-  renderPeriodText();
-  const undated = filtered.filter(service => !serviceMetricDate(service)).length;
-  const undatedText = $("#undatedMetricText");
-  undatedText.hidden = !undated;
-  undatedText.textContent = undated === 1
-    ? "El total incluye un acta sin fecha, que no figura en el gráfico por fecha."
-    : `El total incluye ${undated} actas sin fecha, que no figuran en el gráfico por fecha.`;
   const total = filtered.length;
   const withCrew = filtered.filter(service => service.crew?.length);
   let hours = 0;
@@ -830,12 +836,6 @@ function filterServicesByPeriod(services) {
     const value = serviceMetricDate(service);
     return value ? dateInPeriod(value) : coversHistory;
   });
-}
-
-function renderPeriodText() {
-  const from = metricFrom || "el inicio";
-  const to = metricTo || "hoy";
-  $("#periodText").textContent = `Usted esta viendo el periodo de ${from} a ${to}.`;
 }
 
 function countBy(items, getter) {
@@ -1030,16 +1030,19 @@ function renderPeopleCards(services) {
   const totals = personTotals(services);
   const names = new Set([...people().map(person => person.name), ...Object.keys(totals)]);
   const maxServices = Math.max(1, ...Object.values(totals).map(data => data.d + data.ch + data.r));
-  const rows = [...names].filter(name => name.toLowerCase().includes(personSearch)).map(name => {
+  const rows = [...names].map(name => {
     const { d, ch, r, paid, hours } = totals[name] || { d: 0, ch: 0, r: 0, paid: 0, hours: 0 };
-    return { name, d, ch, r, paid, hours, count: d + ch + r };
-  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
+    const [last, first] = name.split(",").map(part => part.trim());
+    const displayName = (first ? `${first} ${last}` : name).toLocaleUpperCase("es-AR");
+    return { name, displayName, d, ch, r, paid, hours, count: d + ch + r };
+  }).filter(({ name, displayName }) => name.toLowerCase().includes(personSearch) || displayName.toLowerCase().includes(personSearch))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
   if (!rows.some(row => row.name === selectedPerson)) selectedPerson = "";
-  $("#personCards").innerHTML = rows.length ? rows.map(({ name, d, ch, r, paid, count, hours }) => `
+  $("#personCards").innerHTML = rows.length ? rows.map(({ name, displayName, d, ch, r, paid, count, hours }) => `
     <button class="person-card" type="button" data-person-profile="${escapeHtml(name)}" aria-pressed="${name === selectedPerson}" aria-controls="personProfile" style="--activity-hue:${Math.round(count / maxServices * 120)}">
-      <strong>${escapeHtml(name)}</strong>
-      <span>${count} D + CH + R · ${hours.toFixed(1)} h</span>
-      <span class="person-card-roles"><span>D ${d}</span><span>CH ${ch}</span><span>R ${r}</span><span>G/P ${paid}</span></span>
+      <strong>${escapeHtml(displayName)}</strong>
+      <span class="person-card-roles"><span>D: ${d}</span><span>CH: ${ch}</span><span>R: ${r}</span></span>
+      <span class="person-card-roles"><span>G/P: ${paid}</span><span>${hours.toFixed(1)} Hs</span></span>
     </button>
   `).join("") : `<p class="muted">Sin bomberos para esa búsqueda.</p>`;
   renderPersonProfile(services, totals[selectedPerson]);
@@ -1084,7 +1087,7 @@ async function exportGeneralMetrics() {
   const displayDate = value => value.split("-").reverse().join("/");
   const period = `Del ${from ? displayDate(from) : "inicio del registro"} al ${to ? displayDate(to) : "día de hoy"}`;
   const pages = [
-    ["Resumen de servicios", [".metric-grid", "#undatedMetricText", "#metricTrend"]],
+    ["Resumen de servicios", [".metric-grid", "#metricTrend"]],
     ["Distribución de los servicios", ["#metricTypes"]],
     ["Actividad de los móviles", ["#metricFleet"]]
   ];

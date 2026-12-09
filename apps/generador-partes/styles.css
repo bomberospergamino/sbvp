@@ -782,7 +782,11 @@ input:focus, select:focus, textarea:focus {
 .person-card-roles {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 7px;
+  gap: 2px 8px;
+}
+
+.person-card-roles span {
+  white-space: nowrap;
 }
 
 .person-card:is(:hover, :focus-visible, [aria-pressed="true"]) {
