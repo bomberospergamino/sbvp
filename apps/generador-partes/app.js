@@ -513,7 +513,7 @@ function normalizeRemoteData(data) {
       parteNumero: textValue(row.parte_numero) || acta.split("/")[0] || "",
       parteAnio: textValue(row.parte_anio) || acta.split("/")[1] || "26",
       acta,
-      codigo: textValue(row.codigo_servicio),
+      codigo: textValue(row.codigo_servicio).replace(/^(\d+)\s*-\s*/, "$1-").replace(/\s+/g, " "),
       tipo: textValue(row.tipo_servicio),
       denunciante: textValue(row.denunciante),
       telefono: textValue(row.telefono),
@@ -887,7 +887,7 @@ function fleetTotals(totals) {
 
 function renderBars(selector, data, suffix = "", showTotal = false) {
   const entries = Object.entries(data);
-  if (!suffix) entries.sort((a, b) => b[1] - a[1]);
+  entries.sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map(([, value]) => value));
   const total = showTotal ? `
     <div class="bar bar-total"><span>TOTAL</span><strong>${entries.reduce((sum, [, value]) => sum + value, 0).toFixed(1)}${suffix}</strong></div>
@@ -1515,6 +1515,11 @@ async function syncPeopleFromSheet(showProgress = true) {
 }
 
 function bindActions() {
+  $$("#serviceForm [data-now-for]").forEach(button => button.addEventListener("click", () => {
+    const input = document.getElementById(button.dataset.nowFor);
+    input.value = nowTime();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }));
   document.addEventListener("click", async event => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;

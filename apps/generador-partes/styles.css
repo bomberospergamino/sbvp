@@ -303,8 +303,43 @@ main {
 }
 
 .time-pair {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+
+.time-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.time-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  gap: 4px;
+}
+
+#serviceForm .time-control input {
+  padding-inline: 5px;
+}
+
+.time-now {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #eef4fa;
+  color: var(--blue-dark);
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.time-now:hover {
+  background: #dbe9f6;
+}
+
+.time-now:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .service-assignment {

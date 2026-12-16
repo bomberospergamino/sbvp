@@ -75,15 +75,33 @@
           <div class="service-times">
             <div class="time-pair">
               <label>Fecha de llamada<input name="fechaLlamada" type="date"></label>
-              <label>Hora de llamada<input name="horaLlamada" type="time"></label>
+              <div class="time-field">
+                <label for="horaLlamada">Hora de llamada</label>
+                <div class="time-control">
+                  <input id="horaLlamada" name="horaLlamada" type="time">
+                  <button type="button" class="time-now" data-now-for="horaLlamada" aria-label="Poner la hora actual de llamada" title="Usar hora actual">↻</button>
+                </div>
+              </div>
             </div>
             <div class="time-pair">
               <label>Fecha de salida<input name="fechaSalida" type="date" required></label>
-              <label>Hora de salida<input name="horaSalida" type="time" required></label>
+              <div class="time-field">
+                <label for="horaSalida">Hora de salida</label>
+                <div class="time-control">
+                  <input id="horaSalida" name="horaSalida" type="time" required>
+                  <button type="button" class="time-now" data-now-for="horaSalida" aria-label="Poner la hora actual de salida" title="Usar hora actual">↻</button>
+                </div>
+              </div>
             </div>
             <div class="time-pair">
               <label>Fecha de regreso<input name="fechaRegreso" type="date"></label>
-              <label>Hora de regreso<input name="horaRegreso" type="time"></label>
+              <div class="time-field">
+                <label for="horaRegreso">Hora de regreso</label>
+                <div class="time-control">
+                  <input id="horaRegreso" name="horaRegreso" type="time">
+                  <button type="button" class="time-now" data-now-for="horaRegreso" aria-label="Poner la hora actual de regreso" title="Usar hora actual">↻</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
