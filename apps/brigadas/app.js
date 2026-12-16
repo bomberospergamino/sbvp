@@ -1,6 +1,6 @@
 ﻿const ADMIN_PASSWORD = '1105';
 const GOOGLE_SHEET_ID = '1ZXYNwSNQjDOsISQLcc0bNGg5qR93j0WyXaY6dvhmXlk';
-const APP_VERSION = 'brigadas-reporte-anual-43';
+const APP_VERSION = 'brigadas-pdf-47';
 const CALENDAR_SYNC_INTERVAL_MS = 30000;
 const GOOGLE_SHEET_EXPORT_URL = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/export?format=xlsx`;
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyLv47WN0kWtizeiN4ssvq9F25v5xLw879lGAyxPhIROCjf5mv9z_LysiIqNBySfo3fVg/exec';
@@ -318,6 +318,7 @@ function renderAll() {
     renderEquipment();
     renderCertificates();
     renderBibliography();
+    renderProcedures();
   }
   renderCalendar();
   setupAdminFilters();
@@ -391,6 +392,7 @@ function renderBrigades() {
       renderEquipment();
       renderCertificates();
       renderBibliography();
+      renderProcedures();
       openBrigadePanel('membersPanel');
       document.getElementById('brigadeDetail').classList.remove('hidden');
       document.body.classList.add('brigade-open');
@@ -601,6 +603,30 @@ function getBibliographyItems(brigade) {
   }).filter(Boolean);
 }
 
+function renderProcedures() {
+  const isMatPel = state.selectedBrigade === 'mat_pel';
+  document.querySelector('[data-brigade-panel="proceduresPanel"]').classList.toggle('hidden', !isMatPel);
+  const panel = document.getElementById('proceduresPanel');
+  if (!isMatPel && panel.classList.contains('active')) openBrigadePanel('membersPanel');
+
+  const container = document.getElementById('procedureLinks');
+  container.replaceChildren();
+  if (!isMatPel) return;
+
+  const brigade = getBrigadasActivas().find((item) => item.id_brigada === 'mat_pel');
+  for (const entry of String(brigade?.procedimientos_url || '').split(/\r?\n/)) {
+    const [title, url] = entry.split('|').map((part) => part.trim());
+    if (!title || !/^https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view(?:\?[^\s]*)?$/.test(url || '')) continue;
+    const link = document.createElement('a');
+    link.className = 'simple-item bibliography-button';
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = title;
+    container.appendChild(link);
+  }
+}
+
 function renderCalendar() {
   const selectedMonth = monthKey(state.calendarDate);
   const visibleDates = calendarWeekdays(state.calendarDate);
@@ -774,10 +800,19 @@ function meetingHasAttendance(meeting, attendanceRows) {
   );
 }
 
+function annualMeetingTarget(year) {
+  return Number(year) === 2026 ? 8 : 12;
+}
+
+function meetingCompletionPercent(completed, target) {
+  return target ? Math.min(100, Math.round(completed * 100 / target)) : 0;
+}
+
 function getBrigadeAnnualCompliance(idBrigada, year, cutoff) {
   const numericYear = Number(year);
   const now = cutoff ? parseDate(cutoff) : new Date();
-  const expectedMonths = numericYear < now.getFullYear() ? 12 : numericYear === now.getFullYear() ? now.getMonth() + 1 : 0;
+  const expectedMonths = annualMeetingTarget(year);
+  const elapsedMonths = numericYear < now.getFullYear() ? 12 : numericYear === now.getFullYear() ? now.getMonth() + 1 : 0;
   const from = `${year}-01-01`, to = cutoff || `${year}-12-31`;
   const meetings = getEncuentrosRango(from, to).filter((meeting) => meeting.id_brigada === idBrigada);
   const attendanceRows = getAttendanceRowsForBrigade(idBrigada, from, to);
@@ -794,20 +829,19 @@ function getBrigadeAnnualCompliance(idBrigada, year, cutoff) {
     const extraMeetings = monthMeetings.filter((meeting) => normalizeState(meeting.tipo_encuentro).includes('extra'));
     const compliant = mandatoryMeetings.some((meeting) => normalizeState(meeting.estado) === 'realizado' && meetingHasAttendance(meeting, attendanceRows));
     const completedExtras = extraMeetings.filter((meeting) => normalizeState(meeting.estado) === 'realizado' && meetingHasAttendance(meeting, attendanceRows)).length;
-    return { index, monthKey: monthKeyValue, meetings: monthMeetings, compliant, completedExtras, extraMeetings: extraMeetings.length, evaluated: index < expectedMonths };
+    return { index, monthKey: monthKeyValue, meetings: monthMeetings, compliant, completedExtras, extraMeetings: extraMeetings.length, evaluated: index < elapsedMonths };
   });
   const completedMonths = months.filter((month) => month.evaluated && month.compliant).length;
-  const evaluatedExtras = months.filter((month) => month.evaluated).reduce((total, month) => total + month.extraMeetings, 0);
   const completedExtras = months.filter((month) => month.evaluated).reduce((total, month) => total + month.completedExtras, 0);
-  const expectedMeetings = expectedMonths + evaluatedExtras;
-  const completedMeetings = completedMonths + completedExtras;
+  const expectedMeetings = expectedMonths;
+  const completedMeetings = completedMonths;
   return {
     expectedMonths,
     completedMonths,
     expectedMeetings,
     completedMeetings,
     completedExtras,
-    meetingPercent: expectedMeetings ? Math.round((completedMeetings / expectedMeetings) * 100) : 0,
+    meetingPercent: meetingCompletionPercent(completedMeetings, expectedMeetings),
     attendanceRecords: attendanceRows.length,
     present, absent, justified, totalAttendance,
     attendancePercent: totalAttendance ? Math.round((present / totalAttendance) * 100) : 0,
@@ -822,7 +856,7 @@ function renderBrigadeCompliance() {
   const year = document.getElementById('brigadeComplianceYear')?.value || String(new Date().getFullYear());
   const summary = getBrigadeAnnualCompliance(state.selectedBrigade, year);
   charts.innerHTML = `
-    ${donutCard('Encuentros cumplidos', summary.meetingPercent, `${summary.completedMeetings} de ${summary.expectedMeetings} encuentros esperados`, `${summary.completedExtras} extras cumplidos · Realizado + asistencia`, '#16824b')}
+    ${donutCard('Encuentros cumplidos', summary.meetingPercent, `${summary.completedMeetings} de ${summary.expectedMeetings} encuentros obligatorios del año`, `${summary.completedExtras} extras cumplidos · Realizado + asistencia`, '#16824b')}
     ${donutCard('Asistencia de integrantes', summary.attendancePercent, `${summary.present} presentes de ${summary.totalAttendance} registros`, `${summary.absent} ausentes · ${summary.justified} justificados`, '#1671a6')}
   `;
   renderBrigadePersonPodium(year);
@@ -845,31 +879,15 @@ function renderAdmin() {
   state.adminYear = period.year;
   state.adminMonth = `${period.year}-${period.month}`;
   document.getElementById('adminMonthLabel').classList.toggle('hidden', period.type === 'year');
-  const fullSummary = calcularResumenAdminRango(period.from, period.to, period.expectedMonths);
-  const summary = fullSummary.filter(filterAdminRow);
-  const kpis = calculateKpis(fullSummary);
-  document.getElementById('adminKpis').innerHTML = [
-    ['Brigadas activas', kpis.active],
-    ['Meses cubiertos', `${kpis.covered} / ${kpis.expected}`],
-    ['Encuentros realizados', kpis.realized],
-    ['% cumplimiento', `${kpis.meetingCompliance}%`],
-    ['Meses pendientes', kpis.missing],
-    ['Asistencia promedio', `${kpis.avgAttendance}%`],
-    ['Indice general', `${kpis.generalIndex}%`],
-    ['Necesidades pendientes', kpis.pendingNeeds],
-    ['Checks criticos', kpis.criticalChecks],
-  ].map(([label, value]) => `<article class="kpi-card"><span>${label}</span><strong>${value}</strong></article>`).join('');
-
-  const annualPeriod = { type: 'year', year: period.year, from: `${period.year}-01-01`, to: `${period.year}-12-31`, expectedMonths: 12, label: period.year };
+  const annualPeriod = { type: 'year', year: period.year, from: `${period.year}-01-01`, to: `${period.year}-12-31`, expectedMonths: annualMeetingTarget(period.year), label: period.year };
   renderAdminComparison(calcularResumenAdminRango(annualPeriod.from, annualPeriod.to, annualPeriod.expectedMonths), annualPeriod);
-  renderAlerts(fullSummary);
   renderAdminEvents(period.from, period.to);
 }
 
 function renderAdminComparison(summary, period) {
   const ranked = summary.map((row) => ({
     ...row,
-    meetingPercent: row.meses_esperados ? Math.round((row.meses_cubiertos / row.meses_esperados) * 100) : 0,
+    meetingPercent: meetingCompletionPercent(row.meses_cubiertos, row.meses_esperados),
   }));
   document.getElementById('adminComparisonTitle').textContent = period.type === 'year'
     ? `Cumplimiento de todas las brigadas · ${period.year}`
@@ -1161,18 +1179,6 @@ function submitAppsScriptForm(payload) {
   }, 8000);
 }
 
-function renderAlerts(summary) {
-  const alerts = [];
-  summary.filter((row) => !row.cumple_encuentro_mensual).forEach((row) => alerts.push(`Meses sin encuentro para ${row.brigada}: ${Math.max(row.meses_esperados - row.meses_cubiertos, 0)}`));
-  summary.filter((row) => row.total_convocados > 0 && row.porcentaje_asistencia < 75).forEach((row) => alerts.push(`Asistencia menor a 75%: ${row.brigada}`));
-  summary.filter((row) => row.checks_criticos > 0).forEach((row) => alerts.push(`Checks criticos de equipamiento: ${row.brigada}`));
-  summary.filter((row) => row.necesidades_alta_prioridad > 0).forEach((row) => alerts.push(`Necesidades de alta prioridad: ${row.brigada}`));
-  detectRepeatedAbsences().forEach((item) => alerts.push(`Ausencias reiteradas: ${item.nombre} (${item.brigada})`));
-  document.getElementById('alertsList').innerHTML = alerts.length
-    ? alerts.map((alert) => `<div class="alert">${escapeHtml(alert)}</div>`).join('')
-    : '<div class="notice">Sin alertas operativas para el filtro actual.</div>';
-}
-
 function filterAdminRow(row) {
   const brigade = document.getElementById('adminBrigadeFilter').value;
   const status = document.getElementById('adminStateFilter').value;
@@ -1315,7 +1321,7 @@ function calcularResumenAdminRango(from, to, expectedMonths = 1) {
     const attendanceRows = getAttendanceRowsForBrigade(brigade.id_brigada, from, to);
     const realizedMeetings = brigadeMeetings.filter((meeting) => normalizeState(meeting.estado) === 'realizado');
     const compliantMeetings = realizedMeetings.filter((meeting) => meetingHasAttendance(meeting, attendanceRows));
-    const coveredMonths = new Set(compliantMeetings.map((meeting) => meeting.mes_periodo || monthKey(parseDate(meeting.fecha))).filter(Boolean)).size;
+    const coveredMonths = new Set(compliantMeetings.filter((meeting) => !normalizeState(meeting.tipo_encuentro).includes('extra')).map((meeting) => meeting.mes_periodo || monthKey(parseDate(meeting.fecha))).filter(Boolean)).size;
     const attendance = calcularPorcentajeAsistenciaRango(brigade.id_brigada, from, to);
     const needs = getNecesidadesPendientes(brigade.id_brigada);
     const equipment = getEstadoEquipamientoRango(brigade.id_brigada, from, to);
@@ -1508,7 +1514,7 @@ function getSelectedAdminPeriod() {
   const year = document.getElementById('adminYear')?.value || state.adminYear || String(new Date().getFullYear());
   const month = document.getElementById('adminMonth')?.value || state.adminMonth.slice(5, 7) || '01';
   if (type === 'year') {
-    return { type, year, month, from: `${year}-01-01`, to: `${year}-12-31`, expectedMonths: 12, label: year };
+    return { type, year, month, from: `${year}-01-01`, to: `${year}-12-31`, expectedMonths: annualMeetingTarget(year), label: year };
   }
   const lastDay = new Date(Number(year), Number(month), 0).getDate();
   const label = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
@@ -1656,17 +1662,22 @@ async function generarPDFAsistencia(includeLoaded) {
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
-    doc.text(`Brigada ${brigade.nombre_brigada}`, 42, 20);
+    const titleLines = doc.splitTextToSize(`Brigada ${brigade.nombre_brigada}`, 122);
+    doc.text(titleLines, 42, 18);
     doc.setFontSize(10);
-    doc.text(parsedAttendanceDate.toLocaleDateString('es-AR'), 170, 20);
+    doc.text(parsedAttendanceDate.toLocaleDateString('es-AR'), 196, 18, { align: 'right' });
     doc.setFont('helvetica', 'normal');
-    doc.text(`Tipo: ${attendanceType}`, 14, 29);
-    const topicLines = doc.splitTextToSize(trainingTopic || 'Sin tema informado', 135);
+    const typeY = 26 + (titleLines.length - 1) * 7;
+    doc.text(`Tipo: ${attendanceType}`, 42, typeY);
+    const topicY = Math.max(40, typeY + 9);
     doc.setFont('helvetica', 'bold');
-    doc.text('Tema de la capacitación:', 14, 34);
+    const topicLabel = 'Tema de la capacitación:';
+    const topicX = 14 + doc.getTextWidth(topicLabel) + 3;
+    doc.text(topicLabel, 14, topicY);
     doc.setFont('helvetica', 'normal');
-    doc.text(topicLines, 58, 34);
-    const membersTitleY = Math.max(43, 39 + (topicLines.length - 1) * 5);
+    const topicLines = doc.splitTextToSize(trainingTopic || 'Sin tema informado', 196 - topicX);
+    doc.text(topicLines, topicX, topicY);
+    const membersTitleY = topicY + 10 + (topicLines.length - 1) * 5;
     doc.text('Integrantes de la Brigada', 14, membersTitleY);
     const body = members.map((person, index) => {
       const name = [person.apellido, person.nombre].filter(Boolean).join(', ') || person.bombero || 'Sin nombre';
@@ -2020,7 +2031,7 @@ function drawAnnualBrigadePage(doc, brigade, cutoff) {
   text(brigade.nombre_brigada.trim(), 46, 77, 22, '#ffffff', true);
   text(`Del 01/01/${year} al ${formatDateDisplay(cutoff)}`, 46, 96, 10, '#ffffff');
   text('Encuentro mensual', 30, 136, 15, '#19374b', true);
-  text(`${compliance.completedMonths} de ${compliance.expectedMonths} meses cumplidos al corte`, 30, 152);
+  text(`${compliance.completedMonths} de ${compliance.expectedMonths} meses de la meta anual al corte`, 30, 152);
   compliance.months.forEach((month, index) => {
     const x = 30 + (index % 6) * 90;
     const y = 163 + Math.floor(index / 6) * 39;
@@ -2164,28 +2175,6 @@ async function descargarLogoBrigada() {
   link.download = brigade.logo_file || `logo-${brigade.id_brigada}.jpeg`;
   link.click();
   URL.revokeObjectURL(link.href);
-}
-
-function calculateKpis(summary) {
-  const active = getBrigadasActivas().length;
-  const covered = summary.reduce((sum, row) => sum + row.meses_cubiertos, 0);
-  const expected = summary.reduce((sum, row) => sum + row.meses_esperados, 0);
-  const realized = summary.reduce((sum, row) => sum + row.encuentros_realizados, 0);
-  const attendanceRows = summary.filter((row) => row.total_convocados > 0);
-  const avgAttendance = attendanceRows.length ? Math.round(attendanceRows.reduce((sum, row) => sum + row.porcentaje_asistencia, 0) / attendanceRows.length) : 0;
-  return {
-    active,
-    covered,
-    expected,
-    realized,
-    missing: Math.max(expected - covered, 0),
-    meetingCompliance: expected ? Math.round((covered / expected) * 100) : 0,
-    avgAttendance,
-    generalIndex: Math.round((((expected ? covered / expected : 0) * 100) + avgAttendance) / 2),
-    pendingNeeds: summary.reduce((sum, row) => sum + row.necesidades_pendientes, 0),
-    highNeeds: summary.reduce((sum, row) => sum + row.necesidades_alta_prioridad, 0),
-    criticalChecks: summary.reduce((sum, row) => sum + row.checks_criticos, 0),
-  };
 }
 
 function getDefaultAdminRange() {

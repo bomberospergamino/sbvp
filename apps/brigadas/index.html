@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SBVP | Brigadas</title>
-    <link rel="stylesheet" href="styles.css?v=brigadas-ranking-completo-34">
+    <link rel="stylesheet" href="styles.css?v=brigadas-pdf-47">
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-    <script defer src="app.js?v=brigadas-reporte-anual-43"></script>
+    <script defer src="app.js?v=brigadas-pdf-47"></script>
   </head>
   <body>
     <header class="topbar">
@@ -68,6 +68,7 @@
                 <button data-brigade-panel="equipmentPanel">Equipamiento</button>
                 <button data-brigade-panel="certificatesPanel">Certificaciones</button>
                 <button data-brigade-panel="bibliographyPanel">Bibliografía complementaria</button>
+                <button class="hidden" data-brigade-panel="proceduresPanel">Procedimientos</button>
                 <button id="downloadLogoButton">Logo (descargar)</button>
               </div>
             </div>
@@ -175,6 +176,15 @@
               <div id="bibliographyLinks" class="simple-list"></div>
               <p class="notice">Los enlaces se cargan desde la columna <strong>bibliografia_url</strong> de CONFIG_BRIGADAS. Podés poner uno o varios links separados por coma o salto de línea.</p>
             </div>
+            <div id="proceduresPanel" class="brigade-panel" aria-labelledby="proceduresHeading">
+              <h3 id="proceduresHeading">Procedimientos de Materiales Peligrosos</h3>
+              <details class="simple-item procedure-image">
+                <summary>Derrame pequeño de mercurio</summary>
+                <img src="assets/procedimientos/derrame-pequeno-de-mercurio.png" alt="Lámina de capacitación: derrame pequeño de mercurio" loading="lazy" width="1055" height="1491">
+                <a href="assets/procedimientos/derrame-pequeno-de-mercurio.png" target="_blank" rel="noopener">Ver imagen en tamaño original</a>
+              </details>
+              <div id="procedureLinks" class="simple-list"></div>
+            </div>
           </div>
           <div class="section-head compact">
             <div>
@@ -264,7 +274,6 @@
             <label><input id="onlyMissingFilter" type="checkbox"> Solo faltantes</label>
             <label><input id="onlyHighFilter" type="checkbox"> Alta prioridad</label>
           </div>
-          <div id="adminKpis" class="kpi-grid"></div>
           <div id="adminComparisonReport" class="admin-comparison-report">
             <div class="panel-head admin-report-head">
               <div>
@@ -283,12 +292,6 @@
                 <div id="attendancePodium" class="podium-list"></div>
               </section>
             </div>
-          </div>
-          <div class="work-panel">
-            <div class="panel-head">
-              <h2>Alertas operativas</h2>
-            </div>
-            <div id="alertsList" class="alerts"></div>
           </div>
           <div class="work-panel">
             <div class="panel-head">
