@@ -1355,3 +1355,55 @@ input:focus, select:focus, textarea:focus {
     page-break-after: always;
   }
 }
+
+.metrics-toolbar,
+.metrics-toolbar .subtabs,
+.metric-date-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.metrics-toolbar {
+  column-gap: 18px;
+}
+
+.metrics-toolbar h2,
+.metrics-toolbar .subtabs {
+  margin: 0;
+}
+
+.metrics-toolbar .period-filter {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
+  align-items: center;
+}
+
+.metrics-toolbar .period-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metrics-toolbar .period-filter :is(select, input, button) {
+  min-height: 36px;
+}
+
+.metrics-toolbar [hidden],
+.metrics-toolbar [role="status"]:empty {
+  display: none;
+}
+
+.metrics-toolbar [role="status"] {
+  margin: 0;
+}
+
+.metric-report-people {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .metrics-toolbar .period-filter { margin-left: 0; }
+}
