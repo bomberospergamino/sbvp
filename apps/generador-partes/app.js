@@ -152,7 +152,10 @@ const historicalNameAliases = new Map([
   ["Cacabelos Amoy Mirco Germán", "CACABELOS, MIRCO"],
   ["Beron, F.", "BERÓN, FRANCO"],
   ["F. Beron", "BERÓN, FRANCO"],
-  ["Paura, Fernando Ariel", "PAURA, FERNANDO"]
+  ["Paura, Fernando Ariel", "PAURA, FERNANDO"],
+  ["Panarisi, Leonardo Daniel", "PANARISI, LEONARDO"],
+  ["Acosta, Marcos Gabriel", "ACOSTA, MARCOS"],
+  ["Calzone, Francisco Samuel", "CALZONE, FRANCISCO"]
 ].flatMap(([alias, name]) => [alias, name].flatMap(value => {
   const [surname, givenNames] = value.split(",").map(part => part.trim());
   return [value, ...(givenNames ? [`${givenNames} ${surname}`] : [])]
