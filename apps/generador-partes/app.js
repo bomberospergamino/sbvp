@@ -491,31 +491,73 @@ function jsonp(url, action = "data", params = {}) {
   });
 }
 
-async function selectMetricYear() {
-  const select = $("#metricYear");
+let appliedMetricMode = "annual";
+let appliedMetricYear = "2026";
+
+function updateMetricPeriodControls() {
+  const monthly = $("#metricPeriodMode").value === "monthly";
+  $("#metricYearField").hidden = monthly;
+  $("#metricDateFields").hidden = !monthly;
+  $("#metricYear").disabled = monthly;
+  $("#metricFrom").disabled = !monthly;
+  $("#metricTo").disabled = !monthly;
+}
+
+async function applyMetricPeriod() {
+  const mode = $("#metricPeriodMode").value;
+  const year = $("#metricYear").value;
   const status = $("#metricYearStatus");
-  const previous = annualMetricServices?.year || "2026";
-  const year = select.value;
-  select.disabled = true;
+  const monthly = mode === "monthly";
+  const from = $("#metricFrom").value;
+  const to = $("#metricTo").value;
+  if (monthly && (!from || !to || from > to)) {
+    status.textContent = "Elegí un rango de fechas válido.";
+    return;
+  }
+  const years = monthly
+    ? [...$("#metricYear").options].map(option => option.value)
+      .filter(value => value >= from.slice(0, 4) && value <= to.slice(0, 4))
+    : [year];
+  if (!years.length) {
+    status.textContent = "Ese rango queda fuera de los años disponibles.";
+    return;
+  }
+  const controls = [...$("#metricPeriodForm").elements];
+  controls.forEach(control => { control.disabled = true; });
   status.textContent = "";
   try {
-    if (year === "2026") annualMetricServices = null;
-    else {
-      const data = await jsonp(DEFAULT_APPS_SCRIPT_URL, "annualMetrics", { year });
+    const historical = await Promise.all(years.filter(value => value !== "2026").map(async value => {
+      const data = await jsonp(DEFAULT_APPS_SCRIPT_URL, "annualMetrics", { year: value });
       if (!data?.ok) throw new Error(data?.error || "Respuesta inválida");
-      annualMetricServices = { year, services: normalizeRemoteData(data) };
-      if (!annualMetricServices.services.length) status.textContent = "La base de este año todavía no tiene servicios cargados.";
+      return normalizeRemoteData(data);
+    }));
+    annualMetricServices = historical.length
+      ? { services: historical.flat().concat(years.includes("2026") ? remoteServices : []) }
+      : null;
+    appliedMetricMode = mode;
+    appliedMetricYear = year;
+    metricBoundsReady = monthly;
+    if (monthly) {
+      metricFrom = from;
+      metricTo = to;
     }
-    metricBoundsReady = false;
     selectedMobile = "";
     selectedPerson = "";
     renderMetrics(remoteServices);
     renderObservations(annualMetricServices?.services ?? remoteServices);
-  } catch {
-    select.value = previous;
-    status.textContent = "No se pudo abrir la base de ese año.";
+    if (!(annualMetricServices?.services ?? remoteServices).length) {
+      status.textContent = "El período todavía no tiene servicios cargados.";
+    }
+  } catch (error) {
+    console.error("Error al abrir las métricas", error);
+    $("#metricPeriodMode").value = appliedMetricMode;
+    $("#metricYear").value = appliedMetricYear;
+    $("#metricFrom").value = metricFrom;
+    $("#metricTo").value = metricTo;
+    status.textContent = "No se pudo abrir el período elegido.";
   } finally {
-    select.disabled = false;
+    controls.forEach(control => { control.disabled = false; });
+    updateMetricPeriodControls();
   }
 }
 
@@ -871,13 +913,10 @@ function serviceMetricDate(service) {
 
 function filterServicesByPeriod(services) {
   const dateInPeriod = value => (!metricFrom || value >= metricFrom) && (!metricTo || value <= metricTo);
-  const coversHistory = services.every(service => {
-    const value = serviceMetricDate(service);
-    return !value || dateInPeriod(value);
-  });
+  if (appliedMetricMode === "annual") return services;
   return services.filter(service => {
     const value = serviceMetricDate(service);
-    return value ? dateInPeriod(value) : coversHistory;
+    return value && dateInPeriod(value);
   });
 }
 
@@ -1118,9 +1157,44 @@ function personMetaMap() {
   return new Map(people().map(person => [person.name, person]));
 }
 
-async function exportGeneralMetrics() {
-  const button = $("#exportGeneralMetrics");
-  const status = $("#metricReportStatus");
+function exportGeneralMetrics() {
+  const pages = [
+    ["Resumen de servicios", [".metric-grid", "#metricTrend"]],
+    ["Distribución de los servicios", ["#metricTypes"]],
+    ["Actividad de los móviles", ["#metricFleet"]]
+  ].map(([heading, selectors]) => [heading, selectors.map(selector => $(selector).cloneNode(true))]);
+  return downloadMetricReport({
+    button: $("#exportGeneralMetrics"), status: $("#metricReportStatus"), pages,
+    title: "Informe de actividad operativa", filename: "SBVP_Informe_Operativo"
+  });
+}
+
+function exportHeatmap() {
+  const status = $("#heatmapReportStatus");
+  const cards = $$("#personCards .person-card");
+  if (!cards.length) {
+    status.textContent = "No hay tarjetas para incluir en el reporte.";
+    return;
+  }
+  const pages = [];
+  const cardsPerPage = 24;
+  for (let start = 0; start < cards.length; start += cardsPerPage) {
+    const grid = document.createElement("div");
+    grid.className = "people-grid metric-report-people";
+    for (const card of cards.slice(start, start + cardsPerPage)) {
+      const copy = card.cloneNode(true);
+      copy.removeAttribute("aria-pressed");
+      grid.append(copy);
+    }
+    pages.push(["Mapa de calor por bombero", [$(".activity-scale").cloneNode(true), grid]]);
+  }
+  return downloadMetricReport({
+    button: $("#exportHeatmap"), status, pages,
+    title: "Informe de actividad por bombero", filename: "SBVP_Mapa_de_Calor"
+  });
+}
+
+async function downloadMetricReport({ button, status, pages, title, filename }) {
   const Pdf = window.jspdf?.jsPDF;
   if (!Pdf || !window.html2canvas) {
     status.textContent = "No se pudo cargar el generador de PDF. Recargá la página y volvé a intentar.";
@@ -1130,16 +1204,9 @@ async function exportGeneralMetrics() {
   const from = metricFrom;
   const to = metricTo;
   const displayDate = value => value.split("-").reverse().join("/");
-  const period = `Del ${from ? displayDate(from) : "inicio del registro"} al ${to ? displayDate(to) : "día de hoy"}`;
-  const pages = [
-    ["Resumen de servicios", [".metric-grid", "#metricTrend"]],
-    ["Distribución de los servicios", ["#metricTypes"]],
-    ["Actividad de los móviles", ["#metricFleet"]]
-  ];
-  const snapshots = pages.map(([heading, selectors]) => [
-    heading,
-    selectors.map(selector => $(selector).cloneNode(true))
-  ]);
+  const annual = appliedMetricMode === "annual";
+  const period = annual ? `Año ${appliedMetricYear}` : `Del ${displayDate(from)} al ${displayDate(to)}`;
+  const reportPeriod = annual ? appliedMetricYear : `${from}_${to}`;
   button.disabled = true;
   status.textContent = "Generando el reporte…";
   const report = document.createElement("div");
@@ -1150,13 +1217,13 @@ async function exportGeneralMetrics() {
 
   try {
     const pdf = new Pdf({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
-    pdf.setProperties({ title: "Informe de actividad operativa", author: "Sociedad de Bomberos Voluntarios Pergamino" });
-    for (const [index, [heading, charts]] of snapshots.entries()) {
+    pdf.setProperties({ title, author: "Sociedad de Bomberos Voluntarios Pergamino" });
+    for (const [index, [heading, charts]] of pages.entries()) {
       report.innerHTML = `
         <header class="metric-report-header">
           <div>
             <p>Sociedad de Bomberos Voluntarios Pergamino</p>
-            <h1>Informe de actividad operativa</h1>
+            <h1>${escapeHtml(title)}</h1>
             <p>${escapeHtml(period)}</p>
           </div>
           <img src="logo-sbvp.png" alt="">
@@ -1177,7 +1244,7 @@ async function exportGeneralMetrics() {
       if (index > 0) pdf.addPage();
       pdf.addImage(canvas, "PNG", (297 - width) / 2, 12, width, canvas.height * scale, undefined, "FAST");
     }
-    pdf.save(`SBVP_Informe_Operativo_${from || "inicio"}_${to || "hoy"}.pdf`);
+    pdf.save(`${filename}_${reportPeriod}.pdf`);
     status.textContent = "Reporte descargado.";
   } catch (error) {
     console.error("Error al generar el informe operativo", error);
@@ -1549,7 +1616,15 @@ async function syncPeopleFromSheet(showProgress = true) {
 }
 
 function bindActions() {
-  $("#metricYear").addEventListener("change", selectMetricYear);
+  $("#metricPeriodMode").addEventListener("change", () => {
+    updateMetricPeriodControls();
+    if ($("#metricPeriodMode").value === "annual") applyMetricPeriod();
+  });
+  $("#metricYear").addEventListener("change", applyMetricPeriod);
+  $("#metricPeriodForm").addEventListener("submit", event => {
+    event.preventDefault();
+    applyMetricPeriod();
+  });
   $$("#serviceForm [data-now-for]").forEach(button => button.addEventListener("click", () => {
     const input = document.getElementById(button.dataset.nowFor);
     input.value = nowTime();
@@ -1651,16 +1726,12 @@ function bindActions() {
     printSearch = $("#printSearch").value.toLowerCase().trim();
     renderAll();
   });
-  $("#applyMetricFilter").addEventListener("click", () => {
-    metricFrom = $("#metricFrom").value;
-    metricTo = $("#metricTo").value;
-    renderAll();
-  });
   $("#personSearch").addEventListener("input", () => {
     personSearch = $("#personSearch").value.toLowerCase().trim();
     selectedPerson = "";
     renderMetrics(remoteServices);
   });
+  $("#exportHeatmap").addEventListener("click", exportHeatmap);
   $("#exportPeopleMetrics").addEventListener("click", exportPeopleMetrics);
   $("#exportGeneralMetrics").addEventListener("click", exportGeneralMetrics);
   $("#serviceForm").addEventListener("input", saveCurrentDraft);

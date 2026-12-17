@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Generador de partes de servicio</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=metricas-periodos-1">
 </head>
 <body>
   <header class="app-header">
@@ -186,32 +186,36 @@
     </section>
 
     <section id="metricas" class="view">
-      <div class="panel">
-        <div class="panel-title">
-          <div>
-            <h2>Metricas</h2>
-            <label>Año
-              <select id="metricYear">
-                <option>2023</option>
-                <option>2024</option>
-                <option>2025</option>
-                <option selected>2026</option>
-                <option>2027</option>
-              </select>
-            </label>
-            <p id="metricYearStatus" role="status"></p>
-          </div>
-          <div class="period-filter">
-            <label>Desde<input id="metricFrom" type="date"></label>
-            <label>Hasta<input id="metricTo" type="date"></label>
-            <button id="applyMetricFilter" class="secondary">Aplicar</button>
-          </div>
-        </div>
-        <div class="subtabs">
+      <div class="panel metrics-toolbar">
+        <h2>Métricas</h2>
+        <div class="subtabs" aria-label="Vistas de métricas">
           <button class="subtab active" data-metric-view="general">General</button>
-          <button class="subtab" data-metric-view="movil">Por movil</button>
+          <button class="subtab" data-metric-view="movil">Por móvil</button>
           <button class="subtab" data-metric-view="bombero">Por bombero</button>
         </div>
+        <form id="metricPeriodForm" class="period-filter">
+          <label>Período
+            <select id="metricPeriodMode">
+              <option value="annual">Anual</option>
+              <option value="monthly">Mensual</option>
+            </select>
+          </label>
+          <label id="metricYearField">Año
+            <select id="metricYear">
+              <option>2023</option>
+              <option>2024</option>
+              <option>2025</option>
+              <option selected>2026</option>
+              <option>2027</option>
+            </select>
+          </label>
+          <div id="metricDateFields" class="metric-date-fields" hidden>
+            <label>Desde<input id="metricFrom" type="date" disabled></label>
+            <label>Hasta<input id="metricTo" type="date" disabled></label>
+            <button class="secondary" type="submit">Aplicar</button>
+          </div>
+        </form>
+        <p id="metricYearStatus" role="status"></p>
       </div>
 
       <div id="metric-general" class="metric-pane active">
@@ -251,6 +255,8 @@
           <div class="section-head">
             <h2>Bomberos</h2>
             <div class="metric-actions">
+              <button id="exportHeatmap" class="primary" type="button">Descargar mapa PDF</button>
+              <span id="heatmapReportStatus" role="status"></span>
               <button id="exportPeopleMetrics" class="secondary" type="button">Descargar Excel</button>
               <label class="search-with-icon"><span>⌕</span><input id="personSearch" class="search" placeholder="Buscar bombero" aria-label="Buscar bombero"></label>
             </div>
@@ -283,6 +289,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=metricas-periodos-1"></script>
 </body>
 </html>

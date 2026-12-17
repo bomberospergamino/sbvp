@@ -9,7 +9,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
-    <script defer src="app.js?v=brigadas-reporte-anual-43"></script>
+    <script defer src="app.js?v=brigadas-pdf-49"></script>
   </head>
   <body>
     <header class="topbar">
@@ -243,15 +243,7 @@
 
         <section id="adminView" class="view">
           <div class="section-head">
-            <div>
-              <h1>Admin Brigadas</h1>
-              <p>Métricas mensuales o anuales por brigada y por integrante.</p>
-            </div>
-            <div class="button-row">
-              <button id="exportCsvButton">Exportar CSV</button>
-              <button id="exportAdminPdfButton">Descargar gráfico PDF</button>
-              <button id="exportAnnualBrigadesButton" class="primary">Descargar reporte</button>
-            </div>
+            <h1>Reporte de brigadas</h1>
           </div>
           <div class="filters">
             <label>Período
@@ -259,57 +251,7 @@
             </label>
             <label>Año <select id="adminYear"></select></label>
             <label id="adminMonthLabel">Mes <select id="adminMonth"></select></label>
-            <label>Brigada <select id="adminBrigadeFilter"></select></label>
-            <label>Estado <select id="adminStateFilter"></select></label>
-            <label><input id="onlyMissingFilter" type="checkbox"> Solo faltantes</label>
-            <label><input id="onlyHighFilter" type="checkbox"> Alta prioridad</label>
-          </div>
-          <div id="adminKpis" class="kpi-grid"></div>
-          <div id="adminComparisonReport" class="admin-comparison-report">
-            <div class="panel-head admin-report-head">
-              <div>
-                <p class="eyebrow">Comparativa general</p>
-                <h2 id="adminComparisonTitle">Cumplimiento de brigadas</h2>
-              </div>
-            </div>
-            <div id="adminBrigadeCharts" class="admin-brigade-charts"></div>
-            <div class="admin-podium-grid">
-              <section class="admin-podium-card">
-                <h3>Podio de encuentros cumplidos</h3>
-                <div id="meetingPodium" class="podium-list"></div>
-              </section>
-              <section class="admin-podium-card">
-                <h3>Podio de asistencia</h3>
-                <div id="attendancePodium" class="podium-list"></div>
-              </section>
-            </div>
-          </div>
-          <div class="work-panel">
-            <div class="panel-head">
-              <h2>Alertas operativas</h2>
-            </div>
-            <div id="alertsList" class="alerts"></div>
-          </div>
-          <div class="work-panel">
-            <div class="panel-head">
-              <h2>Eventos del calendario</h2>
-              <button id="adminNewEventButton" class="success-button"><span>+</span> Programar encuentro</button>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Hora</th>
-                    <th>Brigada</th>
-                    <th>Estado</th>
-                    <th>Tema</th>
-                    <th>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody id="adminEventsTable"></tbody>
-              </table>
-            </div>
+            <button id="exportAnnualBrigadesButton" class="primary" type="button">Descargar reporte PDF</button>
           </div>
         </section>
       </section>
