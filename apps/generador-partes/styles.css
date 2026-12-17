@@ -1407,3 +1407,28 @@ input:focus, select:focus, textarea:focus {
 @media (max-width: 900px) {
   .metrics-toolbar .period-filter { margin-left: 0; }
 }
+
+.route-distance-field {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-distance-field label {
+  flex: 1 1 100px;
+}
+
+.route-status {
+  margin: 8px 0 0;
+}
+
+.route-status:empty {
+  display: none;
+}
+
+.route-attribution {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
