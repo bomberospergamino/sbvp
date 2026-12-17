@@ -95,7 +95,6 @@ let activeLoadSlot = 0;
 let loadSlotSequence = 1;
 let loadSlots = [{ id: 1, title: "CARGA 1", draft: null }];
 let remoteServices = [];
-let roster = seed.people;
 let metricView = "general";
 let metricFrom = "";
 let metricTo = "";
@@ -113,7 +112,7 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 
 function personNameKey(value) {
   return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "")
-    .toUpperCase().replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+    .toUpperCase().replace(/О/g, "O").replace(/Е/g, "E").replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 const historicalNameAliases = new Map([
@@ -134,12 +133,47 @@ const historicalNameAliases = new Map([
   ["Ramirez, Miqueas Joel", "RAMÍREZ, MIQUEAS JOEL"],
   ["Santoro, Juan Ignacio", "SANTORO, IGNACIO"],
   ["Aviles Fernandez, Marcos H.", "AVILES F, MARCOS"],
-  ["Avilés F., Marcos", "AVILES F, MARCOS"]
-].flatMap(([alias, name]) => [[personNameKey(alias), name], [personNameKey(name), name]]));
+  ["Avilés F., Marcos", "AVILES F, MARCOS"],
+  ["Guevara, Luz María", "GUEVARA, LUZ"],
+  ["Longo, Yanina Natalia", "LONGO, YANINA"],
+  ["Chavero, Fernanda Sabrina", "CHAVERO, FERNANDA"],
+  ["Ramírez, Maximiliano Miguel", "RAMÍREZ, MAXIMILIANO"],
+  ["Bustamante, Gustavo Matías", "BUSTAMANTE, GUSTAVO"],
+  ["Placeres, Pamela Mailen", "PLACERES, PAMELA"],
+  ["González, Bernardo Agustín", "GONZÁLEZ, BERNARDO"],
+  ["Chavero, Sebastián Javier", "CHAVERO, SEBASTIÁN"],
+  ["Calderón, Ángeles María", "CALDERÓN, ÁNGELES"],
+  ["Cogno, Ignacio Gabriel", "COGNO, IGNACIO"],
+  ["De Angelis, Ezequiel Dilan", "DE ANGELIS, EZEQUIEL D"],
+  ["Maldonado, César Javier", "MALDONADO, JAVIER"],
+  ["Ramírez, Miqueas", "RAMÍREZ, MIQUEAS JOEL"],
+  ["Cladera, Camila Celeste", "CLADERA, CAMILA"],
+  ["Cacabelo.M", "CACABELOS, MIRCO"],
+  ["Cacabelos Amoy Mirco Germán", "CACABELOS, MIRCO"],
+  ["Beron, F.", "BERÓN, FRANCO"],
+  ["F. Beron", "BERÓN, FRANCO"],
+  ["Paura, Fernando Ariel", "PAURA, FERNANDO"]
+].flatMap(([alias, name]) => [alias, name].flatMap(value => {
+  const [surname, givenNames] = value.split(",").map(part => part.trim());
+  return [value, ...(givenNames ? [`${givenNames} ${surname}`] : [])]
+    .map(form => [personNameKey(form), name]);
+})));
 
 function canonicalPersonName(value) {
   const name = textValue(value);
   return historicalNameAliases.get(personNameKey(name)) || name;
+}
+
+const inactivePeople2026 = new Set([
+  "RAMÍREZ, MIQUEAS JOEL", "CLADERA, CAMILA", "CACABELOS, MIRCO",
+  "BERÓN, FRANCO", "PAURA, FERNANDO"
+]);
+
+let roster = seed.people.map(person => ({ ...person, name: canonicalPersonName(person.name) }))
+  .filter(person => !inactivePeople2026.has(person.name));
+
+function includePersonInServiceMetrics(person, service) {
+  return !inactivePeople2026.has(person) || !/^(?:20)?26$/.test(service.parteAnio);
 }
 
 function people() {
@@ -219,7 +253,7 @@ function rolePriority(role) {
 function rosterRoleMap(service) {
   const roles = new Map();
   (service.crew || []).forEach(item => {
-    const person = (item.person || "").trim();
+    const person = canonicalPersonName(item.person);
     if (!person) return;
     const current = roles.get(person) || "";
     if (rolePriority(item.role) > rolePriority(current)) roles.set(person, item.role);
@@ -1141,6 +1175,7 @@ function personTotals(services) {
   services.forEach(service => {
     const hours = durationHours(service);
     rosterRoleMap(service).forEach((role, person) => {
+      if (!includePersonInServiceMetrics(person, service)) return;
       totals[person] ||= { ch: 0, d: 0, r: 0, paid: 0, services: 0, hours: 0 };
       if (role === "CH") totals[person].ch += 1;
       else if (role === "D") totals[person].d += 1;
@@ -1333,6 +1368,7 @@ function renderPersonProfile(services, total = { ch: 0, d: 0, r: 0, paid: 0, ser
     return;
   }
   const personServices = services
+    .filter(service => includePersonInServiceMetrics(selectedPerson, service))
     .map(service => ({ service, role: rosterRoleMap(service).get(selectedPerson) }))
     .filter(({ role }) => role)
     .sort((a, b) => (b.service.fechaSalida || "").localeCompare(a.service.fechaSalida || ""));
@@ -1551,19 +1587,25 @@ function parsePeopleRows(rows) {
   const firstNameIndex = hasHeader ? header.findIndex(cell => cell === "nombre" || cell.includes("nombre")) : -1;
   const gradeIndex = hasHeader ? header.findIndex(cell => cell.includes("grado") || cell.includes("jerarquia")) : 1;
   const legajoIndex = hasHeader ? header.findIndex(cell => cell === "persona_id" || cell.includes("legajo") || cell === "lp" || cell.includes("nro")) : -1;
+  const conditionIndex = hasHeader ? header.indexOf("condicion") : -1;
   const dataRows = hasHeader ? rows.slice(1) : rows;
-  return dataRows.map(row => {
+  const candidates = dataRows.filter(row => !/^INACTIV[OA]$/.test(personNameKey(row[conditionIndex])));
+  const peopleByName = new Map();
+  candidates.forEach(row => {
     const fullName = fullNameIndex >= 0 ? String(row[fullNameIndex] || "").trim() : "";
     const lastName = lastNameIndex >= 0 ? String(row[lastNameIndex] || "").trim() : "";
     const firstName = firstNameIndex >= 0 && firstNameIndex !== lastNameIndex ? String(row[firstNameIndex] || "").trim() : "";
     const fallbackName = String(row[0] || "").trim();
     const name = canonicalPersonName(fullName || (lastName && firstName ? `${lastName}, ${firstName}` : lastName || fallbackName));
-    return {
+    const key = personNameKey(name);
+    if (!key || key === "NOMBRE" || inactivePeople2026.has(name) || peopleByName.has(key)) return;
+    peopleByName.set(key, {
       name,
       grade: String(row[gradeIndex] || "").trim(),
       legajo: legajoIndex >= 0 ? String(row[legajoIndex] || "").trim() : ""
-    };
-  }).filter(item => item.name && item.name.toLowerCase() !== "nombre");
+    });
+  });
+  return [...peopleByName.values()];
 }
 
 async function syncPeopleFromSheet(showProgress = true) {
