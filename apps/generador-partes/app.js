@@ -337,7 +337,110 @@ function addMobileRow(data = {}) {
   $("#mobileRows").append(node);
 }
 
+// Castelli 1231, Pergamino, Buenos Aires (Georef).
+const stationCoordinates = [-60.582361939, -33.897080468];
+let pendingRoute = null;
+let routeController = null;
+let routeRevision = 0;
+let calculatedDistance = "";
+let lastRoutingRequest = 0;
+
+function cancelRoute() {
+  routeController?.abort();
+  routeController = null;
+  pendingRoute = null;
+  routeRevision += 1;
+}
+
+async function findRouteDistance(address, signal) {
+  const url = new URL("https://apis.datos.gob.ar/georef/api/direcciones");
+  const [street, locality] = address.split(",").map(part => part.trim());
+  url.search = new URLSearchParams({
+    direccion: street, departamento: locality || "Pergamino", provincia: "Buenos Aires", max: "5"
+  });
+  const addressResponse = await fetch(url, { signal });
+  if (!addressResponse.ok) throw new Error("Georef no disponible");
+  const { direcciones = [] } = await addressResponse.json();
+  const matches = direcciones.filter(candidate => {
+    const { lat, lon } = candidate.ubicacion || {};
+    return Number.isFinite(lat) && Number.isFinite(lon) &&
+      (candidate.altura?.valor > 0 || candidate.calle_cruce_1?.id);
+  });
+  if (matches.length !== 1) return null;
+  const match = matches[0];
+  const { lat, lon } = match.ubicacion;
+  const routeUrl = new URL(
+    `https://routing.openstreetmap.de/routed-car/route/v1/driving/${stationCoordinates.join(",")};${lon},${lat}`
+  );
+  routeUrl.search = new URLSearchParams({ overview: "false", steps: "false" });
+  const wait = 1000 - (Date.now() - lastRoutingRequest);
+  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  signal.throwIfAborted();
+  lastRoutingRequest = Date.now();
+  const routeResponse = await fetch(routeUrl, { signal });
+  if (!routeResponse.ok) throw new Error("Enrutador no disponible");
+  const route = await routeResponse.json();
+  const meters = route.routes?.[0]?.distance;
+  if (route.code !== "Ok" || !Number.isFinite(meters) || meters < 0) return null;
+  return { km: (meters / 1000).toFixed(1), label: match.nomenclatura || address };
+}
+
+function calculateRoute(force = false) {
+  const location = $('[name="ubicacion"]');
+  const distance = $('[name="distancia"]');
+  const status = $("#routeStatus");
+  const address = location.value.trim();
+  if (pendingRoute || !address || (!force && distance.value && distance.value !== calculatedDistance)) return;
+  cancelRoute();
+  const controller = new AbortController();
+  routeController = controller;
+  status.textContent = "Calculando distancia por ruta…";
+  pendingRoute = (async () => {
+    try {
+      const result = await findRouteDistance(address, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+      if (routeController !== controller) return;
+      if (!result) {
+        status.textContent = "No se pudo identificar una ruta. Revisá la dirección o ingresá los kilómetros.";
+        return;
+      }
+      distance.value = result.km;
+      calculatedDistance = distance.value;
+      saveCurrentDraft();
+      status.textContent = `Ruta de ida a ${result.label}.`;
+    } catch {
+      if (routeController === controller) {
+        status.textContent = "No se pudo consultar la ruta. Podés ingresar los kilómetros.";
+      }
+    } finally {
+      if (routeController === controller) {
+        pendingRoute = null;
+        routeController = null;
+      }
+    }
+  })();
+}
+
+function bindRouteDistance() {
+  const distance = $('[name="distancia"]');
+  $('[name="ubicacion"]').addEventListener("input", () => {
+    cancelRoute();
+    if (calculatedDistance && distance.value === calculatedDistance) distance.value = "";
+    calculatedDistance = "";
+    $("#routeStatus").textContent = "";
+  });
+  $('[name="ubicacion"]').addEventListener("change", () => calculateRoute());
+  distance.addEventListener("input", () => {
+    cancelRoute();
+    calculatedDistance = "";
+    $("#routeStatus").textContent = "";
+  });
+  $("#calculateRoute").addEventListener("click", () => calculateRoute(true));
+}
+
 function resetForm(clearDraft = true) {
+  cancelRoute();
+  calculatedDistance = "";
+  $("#routeStatus").textContent = "";
   editingId = null;
   editingReturnStatus = "";
   $("#serviceForm").reset();
@@ -447,6 +550,11 @@ function collectForm(status = "pending") {
 }
 
 async function saveService(status = "pending") {
+  if (pendingRoute) {
+    const revision = routeRevision;
+    await pendingRoute;
+    if (revision !== routeRevision) return;
+  }
   const current = collectForm(status);
   const forcedStatus = editingReturnStatus;
   if (forcedStatus) current.status = forcedStatus;
@@ -1668,6 +1776,7 @@ async function syncPeopleFromSheet(showProgress = true) {
 }
 
 function bindActions() {
+  bindRouteDistance();
   $("#metricPeriodMode").addEventListener("change", () => {
     updateMetricPeriodControls();
     if ($("#metricPeriodMode").value === "annual") applyMetricPeriod();
