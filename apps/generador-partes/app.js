@@ -469,7 +469,9 @@ function upsertLocalService(service) {
   return [service, ...withoutCurrent];
 }
 
-function jsonp(url) {
+let annualMetricServices = null;
+
+function jsonp(url, action = "data", params = {}) {
   return new Promise((resolve, reject) => {
     const callback = `sbvpJsonp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const script = document.createElement("script");
@@ -484,9 +486,37 @@ function jsonp(url) {
       script.remove();
       reject(new Error("No se pudo leer la hoja de calculos"));
     };
-    script.src = `${url}${separator}action=data&callback=${callback}&t=${Date.now()}`;
+    script.src = `${url}${separator}${new URLSearchParams({ action, ...params, callback, t: Date.now() })}`;
     document.body.append(script);
   });
+}
+
+async function selectMetricYear() {
+  const select = $("#metricYear");
+  const status = $("#metricYearStatus");
+  const previous = annualMetricServices?.year || "2026";
+  const year = select.value;
+  select.disabled = true;
+  status.textContent = "";
+  try {
+    if (year === "2026") annualMetricServices = null;
+    else {
+      const data = await jsonp(DEFAULT_APPS_SCRIPT_URL, "annualMetrics", { year });
+      if (!data?.ok) throw new Error(data?.error || "Respuesta inválida");
+      annualMetricServices = { year, services: normalizeRemoteData(data) };
+      if (!annualMetricServices.services.length) status.textContent = "La base de este año todavía no tiene servicios cargados.";
+    }
+    metricBoundsReady = false;
+    selectedMobile = "";
+    selectedPerson = "";
+    renderMetrics(remoteServices);
+    renderObservations(annualMetricServices?.services ?? remoteServices);
+  } catch {
+    select.value = previous;
+    status.textContent = "No se pudo abrir la base de ese año.";
+  } finally {
+    select.disabled = false;
+  }
 }
 
 async function loadRemoteServices() {
@@ -745,7 +775,7 @@ async function renderAll() {
   renderCompletionEditor(selected);
   renderHistory(services);
   renderMetrics(services);
-  renderObservations(services);
+  renderObservations(annualMetricServices?.services ?? services);
 }
 
 function renderObservations(services) {
@@ -797,6 +827,7 @@ function renderHistory(services) {
 }
 
 function renderMetrics(services) {
+  services = annualMetricServices?.services ?? services;
   ensureMetricBounds(services);
   const filtered = filterServicesByPeriod(services);
   const total = filtered.length;
@@ -826,7 +857,7 @@ function ensureMetricBounds(services) {
   if (metricBoundsReady) return;
   const dates = services.map(serviceMetricDate).filter(Boolean).sort();
   metricFrom = dates[0] || "";
-  metricTo = today();
+  metricTo = annualMetricServices ? dates.at(-1) || "" : today();
   $("#metricFrom").value = metricFrom;
   $("#metricTo").value = metricTo;
   metricBoundsReady = true;
@@ -882,6 +913,7 @@ function mobileKm(services) {
 }
 
 function fleetTotals(totals) {
+  if (annualMetricServices) return totals;
   return { ...Object.fromEntries(seed.mobiles.map(name => [name, 0])), ...totals };
 }
 
@@ -1040,7 +1072,8 @@ function renderMobileProfile(services) {
 
 function renderPeopleCards(services) {
   const totals = personTotals(services);
-  const names = new Set([...people().map(person => person.name), ...Object.keys(totals)]);
+  const roster = annualMetricServices ? [] : people().map(person => person.name);
+  const names = new Set([...roster, ...Object.keys(totals)]);
   const maxServices = Math.max(1, ...Object.values(totals).map(data => data.d + data.ch + data.r));
   const rows = [...names].map(name => {
     const { d, ch, r, paid, hours } = totals[name] || { d: 0, ch: 0, r: 0, paid: 0, hours: 0 };
@@ -1156,10 +1189,11 @@ async function exportGeneralMetrics() {
 }
 
 function exportPeopleMetrics() {
-  const services = filterServicesByPeriod(remoteServices);
+  const services = filterServicesByPeriod(annualMetricServices?.services ?? remoteServices);
   const totals = personTotals(services);
   const metaByName = personMetaMap();
-  const names = new Set([...people().map(person => person.name), ...Object.keys(totals)]);
+  const roster = annualMetricServices ? [] : people().map(person => person.name);
+  const names = new Set([...roster, ...Object.keys(totals)]);
   const rows = [...names].sort((a, b) => a.localeCompare(b)).map(name => {
     const data = totals[name] || { ch: 0, d: 0, r: 0 };
     const total = data.ch + data.d + data.r;
@@ -1515,6 +1549,7 @@ async function syncPeopleFromSheet(showProgress = true) {
 }
 
 function bindActions() {
+  $("#metricYear").addEventListener("change", selectMetricYear);
   $$("#serviceForm [data-now-for]").forEach(button => button.addEventListener("click", () => {
     const input = document.getElementById(button.dataset.nowFor);
     input.value = nowTime();
@@ -1588,7 +1623,7 @@ function bindActions() {
       $$("#personCards [data-person-profile]").forEach(card => {
         card.setAttribute("aria-pressed", String(card === personCard));
       });
-      const services = filterServicesByPeriod(remoteServices);
+      const services = filterServicesByPeriod(annualMetricServices?.services ?? remoteServices);
       renderPersonProfile(services, personTotals(services)[selectedPerson]);
       $("#personProfile").focus();
     }

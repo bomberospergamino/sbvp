@@ -1,5 +1,11 @@
 const CONFIG = {
   spreadsheetId: '1fkfiSwjaFuysUVHaTTaHziDee0Atmrpo-cbH_iqrCuw',
+  annualMetrics: {
+    '2023': '1dNo7xvttW8iQZB2ErZcZ1IU-7Ec0oEJ8J1B4lIiBbeo',
+    '2024': '1ZCn761ckaK-P32llnXnipbWXAADU_JJc8t9ntfLcSrk',
+    '2025': '1cPmbshXCmd8q0rO6Dyv-fQpI0_iTfPPA_j4PA0czvFM',
+    '2027': '1Gi9qtuJ5Z559sJb4bSv-2vg4RhXG3tNH3lGCytZpKtg'
+  },
   driveFolderId: '1-IkiEXQSUdiXDnlfYxGPTSOPr8_sWjhB',
   fallbackFolderName: 'SBVP_PARTES_EDITABLES',
   createFallbackFolder: true,
@@ -32,6 +38,7 @@ function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'data';
     if (action === 'data') return outputResponse(getData(), e);
+    if (action === 'annualMetrics') return outputResponse(getAnnualMetrics(e.parameter.year), e);
     if (action === 'diagnosticoDrive') return outputResponse(diagnosticoDrive(), e);
     if (action === 'metricas') return outputResponse(rebuildMetricas(), e);
     throw new Error('Accion no soportada: ' + action);
@@ -244,6 +251,28 @@ function diagnosticoDrive() {
     activeFolderUrl: folderInfo.folder.getUrl(),
     fallbackUsed: folderInfo.fallbackUsed,
     originalError: folderInfo.originalError || ''
+  };
+}
+
+function getAnnualMetrics(year) {
+  if (!Object.prototype.hasOwnProperty.call(CONFIG.annualMetrics, year)) {
+    throw new Error('Año de métricas no disponible');
+  }
+  const ss = SpreadsheetApp.openById(CONFIG.annualMetrics[year]);
+  const fields = (rows, keys) => rows.filter(row => row.servicio_id).map(row => {
+    const result = {};
+    keys.forEach(key => { result[key] = row[key]; });
+    return result;
+  });
+  return {
+    ok: true,
+    servicios: fields(readObjects(ss, CONFIG.sheets.servicios), [
+      'servicio_id', 'parte_numero', 'parte_anio', 'parte_servicio', 'codigo_servicio', 'tipo_servicio',
+      'fecha_salida', 'hora_salida', 'fecha_regreso', 'hora_regreso', 'duracion_horas', 'distancia_km',
+      'observacion_historico'
+    ]),
+    dotacion: fields(readObjects(ss, CONFIG.sheets.dotacion), ['servicio_id', 'persona', 'rol']),
+    moviles: fields(readObjects(ss, CONFIG.sheets.moviles), ['servicio_id', 'movil', 'duracion_horas', 'distancia_km'])
   };
 }
 
