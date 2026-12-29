@@ -1300,7 +1300,7 @@ function personTotals(services) {
       else if (role === "R") totals[person].r += 1;
       else if (role === "G/P") totals[person].paid += 1;
       totals[person].services += 1;
-      totals[person].hours += hours;
+      if (role === "D" || role === "R" || role === "CH") totals[person].hours += hours;
     });
   });
   return totals;
