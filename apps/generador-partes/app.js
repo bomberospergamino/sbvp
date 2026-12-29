@@ -157,6 +157,7 @@ const historicalNameAliases = new Map([
   ["Acosta, Marcos Gabriel", "ACOSTA, MARCOS"],
   ["Calzone, Francisco Samuel", "CALZONE, FRANCISCO"],
   ["Re, Germán Jesús", "RE, GERMÁN"],
+  ["Mazzuco, Mirna Gisela", "MAZZUCO, MIRNA"],
   ["Mazzuco, Mirna Gisella", "MAZZUCO, MIRNA"],
   ["Ceccolli, Ignacio Jesús", "CECCOLLI, IGNACIO"],
   ["Buscalia, Fr.", "BUSCALIA, FRANCO"],
