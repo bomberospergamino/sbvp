@@ -156,6 +156,7 @@ const historicalNameAliases = new Map([
   ["Panarisi, Leonardo Daniel", "PANARISI, LEONARDO"],
   ["Acosta, Marcos Gabriel", "ACOSTA, MARCOS"],
   ["Calzone, Francisco Samuel", "CALZONE, FRANCISCO"],
+  ["Taurelli, Ignacio Ezequiel", "TAURELLI, IGNACIO"],
   ["Bergonzi, Gabriel Enrique", "BERGONZI, GABRIEL"],
   ["Abrigo, Matías Daniel", "ABRIGO, MATÍAS"],
   ["Ardis, Ricardo Ariel", "ARDIS, RICARDO"],
