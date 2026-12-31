@@ -160,6 +160,7 @@ const historicalNameAliases = new Map([
   ["Escudero, Sofía Yamile", "ESCUDERO, SOFÍA"],
   ["Mirad, Emanuel Adrián", "MIRAD, EMANUEL"],
   ["Gutiérrez, Diego Sebastián", "GUTIÉRREZ, DIEGO"],
+  ["Ceccoli, Ignacio Jesus", "CECCOLI, IGNACIO"],
   ["Mazzuco, Mirna Gisela", "MAZZUCO, MIRNA"],
   ["Mazzuco, Mirna Gisella", "MAZZUCO, MIRNA"],
   ["Ceccolli, Ignacio Jesús", "CECCOLLI, IGNACIO"],
